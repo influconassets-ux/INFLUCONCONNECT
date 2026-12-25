@@ -1,7 +1,7 @@
 'use client';
 
 import type { Conversation } from '../lib/api';
-import { channelName, pressureOf, shortSince } from '../lib/time';
+import { channelName, displayName, pressureOf, shortSince } from '../lib/time';
 
 /**
  * The queue.
@@ -96,7 +96,7 @@ function Entry({
 }) {
   const pressure = pressureOf(conversation.awaitingReplySince, alertMinutes);
   const waited = shortSince(conversation.awaitingReplySince);
-  const name = conversation.contactName ?? 'Website visitor';
+  const name = displayName(conversation.contactName, conversation.channelKind);
 
   return (
     <button

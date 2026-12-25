@@ -173,6 +173,25 @@ async function seedConversations(client: Client, workspaceId: string): Promise<v
   );
   const channelId = one(channel.rows, 'the WhatsApp channel').id;
 
+  // A website widget too, so the embed snippet can be looked at on a real
+  // page. The key is fixed rather than random: a dev seed that prints a
+  // different URL every run is a dev seed nobody bookmarks.
+  const widget = await client.query<{ id: string; widget_public_key: string }>(
+    `insert into channel (workspace_id, kind, external_account_id, display_name, status,
+                          widget_public_key, allowed_origins)
+     values ($1, 'web_widget', 'demo-website', 'Demo Salon website', 'connected',
+             'pk_demosalonlocal01', array['http://localhost:3000'])
+     on conflict (kind, external_account_id) do update
+       set status = 'connected', allowed_origins = excluded.allowed_origins
+     returning id, widget_public_key`,
+    [workspaceId],
+  );
+  console.log(
+    `  widget snippet: <script src="http://localhost:4000/widget/embed/${
+      one(widget.rows, 'the website channel').widget_public_key
+    }.js" defer></script>`,
+  );
+
   const staff = await client.query<{ id: string }>(
     `select id from app_user where workspace_id = $1 and role = 'staff' limit 1`,
     [workspaceId],

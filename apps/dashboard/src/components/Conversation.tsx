@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState, Fragment } from 'react';
 
 import type { Conversation, Draft, TranscriptMessage, WindowStatus } from '../lib/api';
-import { channelName, clockTime, dayLabel, handoverWords, shortDuration } from '../lib/time';
+import {
+  channelName,
+  clockTime,
+  dayLabel,
+  displayName,
+  handoverWords,
+  shortDuration,
+} from '../lib/time';
 
 /**
  * One conversation.
@@ -54,7 +61,7 @@ export function ConversationPane({
 }: Props) {
   const held = conversation.state === 'staff_handling';
   const closed = conversation.state === 'closed';
-  const name = conversation.contactName ?? 'Website visitor';
+  const name = displayName(conversation.contactName, conversation.channelKind);
 
   return (
     <section className="pane" aria-label={`Conversation with ${name}`}>

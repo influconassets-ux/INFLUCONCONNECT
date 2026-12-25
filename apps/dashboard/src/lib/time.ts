@@ -119,3 +119,15 @@ export function handoverWords(reason: string | null): string {
       return 'handed over';
   }
 }
+
+/**
+ * What to call someone who has not given a name.
+ *
+ * WhatsApp usually gives us a profile name and the website widget gives us
+ * nothing at all, so the fallback has to depend on where they arrived from
+ * — "Website visitor" against a phone number reads as a bug.
+ */
+export function displayName(name: string | null, channelKind: string): string {
+  if (name) return name;
+  return channelKind === 'web_widget' ? 'Website visitor' : `${channelName(channelKind)} contact`;
+}

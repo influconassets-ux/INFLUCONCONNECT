@@ -261,10 +261,25 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 /**
  * The embed snippet.
  *
- * Kept deliberately small and dependency-free. Note what it does NOT do: it
- * never evaluates anything from the server, never writes innerHTML from a
- * message body, and renders every message with textContent — so a message
- * containing markup is displayed, not executed, on the customer's own site.
+ * One script tag on a customer's own site, and a chat bubble appears in the
+ * corner. Kept small and dependency-free on purpose: it is loaded by pages
+ * we do not control, onto a budget nobody asked us about.
+ *
+ * What it deliberately does not do:
+ *
+ *  - It never evaluates anything the server sends, and never assigns a
+ *    message body to innerHTML. Every message is written with textContent,
+ *    so markup in a message is displayed, not executed.
+ *  - It renders inside a shadow root with its own stylesheet, so the host
+ *    page cannot restyle it by accident and it cannot restyle the host
+ *    page. The stylesheet is adopted rather than injected as a <style>
+ *    element, which keeps it working under a strict style-src policy.
+ *  - It asks for a session only when the visitor actually opens the panel.
+ *    A page that is merely loaded costs nothing and records nobody.
+ *
+ * The public API stays available on window.InfluConChat, so a site that
+ * wants its own launcher can suppress ours with data-launcher="off" and
+ * call open() from its own button.
  */
 function buildSnippet(apiBaseUrl: string, publicKey: string): string {
   const config = JSON.stringify({ api: apiBaseUrl, key: publicKey });
@@ -312,6 +327,230 @@ function buildSnippet(apiBaseUrl: string, publicKey: string): string {
 
   window.InfluConChat = { open: open, send: send, history: history };
   window.dispatchEvent(new CustomEvent('influcon:chat-ready'));
+
+  // --- The visible part ----------------------------------------------------
+
+  var script = document.currentScript;
+  var settings = {
+    launcher: script && script.getAttribute('data-launcher'),
+    name: (script && script.getAttribute('data-name')) || 'Chat with us',
+    greeting: (script && script.getAttribute('data-greeting')) || 'Ask us anything. We usually reply in a few minutes.'
+  };
+  if (settings.launcher === 'off') return;
+
+  var CSS = [
+    ':host { all: initial; }',
+    '.root { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000;',
+    '  font-family: ui-sans-serif, system-ui, "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", sans-serif;',
+    '  font-size: 15px; line-height: 1.5; color: #1b2a23; }',
+    '.bubble { width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;',
+    '  background: #1b2a23; color: #fbfcfa; display: grid; place-items: center;',
+    '  box-shadow: 0 2px 10px rgba(27,42,35,.28); }',
+    '.bubble:focus-visible { outline: 3px solid #2f4e8f; outline-offset: 3px; }',
+    '.bubble svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; }',
+    '.panel { position: absolute; right: 0; bottom: 70px; width: 340px; max-width: calc(100vw - 32px);',
+    '  height: 460px; max-height: calc(100vh - 110px); background: #fbfcfa; border: 1px solid #d2dacf;',
+    '  border-radius: 10px; box-shadow: 0 10px 34px rgba(27,42,35,.18); display: none;',
+    '  flex-direction: column; overflow: hidden; }',
+    '.panel[data-open="true"] { display: flex; }',
+    '.head { display: flex; align-items: center; gap: 10px; padding: 12px 14px;',
+    '  border-bottom: 1px solid #d2dacf; background: #f2f5f1; }',
+    '.head h2 { margin: 0; font-size: 15px; font-weight: 600; }',
+    '.shut { margin-left: auto; border: 0; background: none; cursor: pointer; color: #5e6e66;',
+    '  font-size: 20px; line-height: 1; padding: 2px 4px; border-radius: 4px; }',
+    '.shut:focus-visible { outline: 2px solid #2f4e8f; outline-offset: 2px; }',
+    '.log { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }',
+    '.greeting { color: #5e6e66; font-size: 14px; margin: 0; }',
+    '.turn { max-width: 85%; padding: 8px 11px; border-radius: 10px; white-space: pre-wrap;',
+    '  overflow-wrap: anywhere; }',
+    '.turn[data-side="them"] { align-self: flex-start; background: #eef1ec; border-bottom-left-radius: 3px; }',
+    '.turn[data-side="you"] { align-self: flex-end; background: #1b2a23; color: #fbfcfa;',
+    '  border-bottom-right-radius: 3px; }',
+    '.foot { border-top: 1px solid #d2dacf; padding: 10px; display: flex; gap: 8px; align-items: flex-end; }',
+    '.foot textarea { flex: 1; resize: none; font: inherit; color: inherit; padding: 8px 10px;',
+    '  border: 1px solid #b4c0b8; border-radius: 7px; background: #fff; min-height: 38px; max-height: 110px; }',
+    '.foot textarea:focus-visible { outline: 2px solid #2f4e8f; outline-offset: 1px; }',
+    '.foot button { border: 0; background: #1b2a23; color: #fbfcfa; font: inherit; font-weight: 600;',
+    '  padding: 9px 14px; border-radius: 7px; cursor: pointer; }',
+    '.foot button:disabled { background: #8b9790; cursor: default; }',
+    '.foot button:focus-visible { outline: 3px solid #2f4e8f; outline-offset: 2px; }',
+    '.trouble { margin: 0 14px 10px; color: #bf3b22; font-size: 14px; }',
+    '@media (max-width: 420px) { .panel { width: calc(100vw - 32px); } }'
+  ].join('\\n');
+
+  var host = document.createElement('div');
+  host.setAttribute('aria-live', 'polite');
+  var shadow = host.attachShadow({ mode: 'open' });
+
+  if (shadow.adoptedStyleSheets !== undefined && typeof CSSStyleSheet === 'function') {
+    try {
+      var sheet = new CSSStyleSheet();
+      sheet.replaceSync(CSS);
+      shadow.adoptedStyleSheets = [sheet];
+    } catch (e) {
+      shadow.appendChild(styleElement());
+    }
+  } else {
+    shadow.appendChild(styleElement());
+  }
+
+  function styleElement() {
+    var element = document.createElement('style');
+    element.textContent = CSS;
+    return element;
+  }
+
+  function node(tag, attributes, text) {
+    var element = document.createElement(tag);
+    for (var key in attributes) {
+      if (Object.prototype.hasOwnProperty.call(attributes, key)) {
+        element.setAttribute(key, attributes[key]);
+      }
+    }
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  var root = node('div', { class: 'root' });
+
+  var bubble = node('button', {
+    class: 'bubble',
+    type: 'button',
+    'aria-label': settings.name,
+    'aria-expanded': 'false'
+  });
+  bubble.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M4 5.5h16v10H8.5L4 19z" stroke-linejoin="round"/></svg>';
+
+  var panel = node('div', { class: 'panel', role: 'dialog', 'aria-modal': 'false', 'data-open': 'false' });
+  var head = node('div', { class: 'head' });
+  var heading = node('h2', { id: 'ic-title' }, settings.name);
+  var shut = node('button', { class: 'shut', type: 'button', 'aria-label': 'Close chat' }, '\\u00d7');
+  head.appendChild(heading);
+  head.appendChild(shut);
+  panel.setAttribute('aria-labelledby', 'ic-title');
+
+  var log = node('div', { class: 'log', role: 'log' });
+  var greeting = node('p', { class: 'greeting' }, settings.greeting);
+  log.appendChild(greeting);
+
+  var trouble = node('p', { class: 'trouble' });
+  trouble.hidden = true;
+
+  var foot = node('form', { class: 'foot' });
+  var box = node('textarea', { rows: '1', 'aria-label': 'Your message', placeholder: 'Write a message' });
+  var submit = node('button', { type: 'submit' }, 'Send');
+  foot.appendChild(box);
+  foot.appendChild(submit);
+
+  panel.appendChild(head);
+  panel.appendChild(log);
+  panel.appendChild(trouble);
+  panel.appendChild(foot);
+  root.appendChild(panel);
+  root.appendChild(bubble);
+  shadow.appendChild(root);
+
+  var seen = {};
+  var poll = null;
+
+  function say(problem) {
+    trouble.textContent = problem || '';
+    trouble.hidden = !problem;
+  }
+
+  function draw(messages) {
+    var added = false;
+    for (var i = 0; i < messages.length; i++) {
+      var message = messages[i];
+      if (seen[message.id]) continue;
+      seen[message.id] = true;
+      var turn = node('div', { class: 'turn', 'data-side': message.direction === 'inbound' ? 'you' : 'them' });
+      turn.textContent = message.body || '';
+      log.appendChild(turn);
+      added = true;
+    }
+    if (added) log.scrollTop = log.scrollHeight;
+  }
+
+  function refresh() {
+    return history().then(function (result) {
+      draw(result.messages || []);
+      say('');
+    }).catch(function () {
+      say('Messages could not be loaded. They are not lost.');
+    });
+  }
+
+  function setOpen(isOpen) {
+    panel.setAttribute('data-open', isOpen ? 'true' : 'false');
+    bubble.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+
+    if (!isOpen) {
+      if (poll) { clearInterval(poll); poll = null; }
+      bubble.focus();
+      return;
+    }
+
+    box.focus();
+    refresh();
+    // Only while the panel is open: a closed widget asks nothing of either
+    // the visitor's battery or our API.
+    if (!poll) poll = setInterval(refresh, 5000);
+  }
+
+  bubble.addEventListener('click', function () {
+    setOpen(panel.getAttribute('data-open') !== 'true');
+  });
+
+  shut.addEventListener('click', function () { setOpen(false); });
+
+  shadow.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && panel.getAttribute('data-open') === 'true') {
+      event.stopPropagation();
+      setOpen(false);
+    }
+  });
+
+  box.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      foot.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+  });
+
+  foot.addEventListener('submit', function (event) {
+    event.preventDefault();
+
+    var text = box.value.trim();
+    if (!text || submit.disabled) return;
+
+    submit.disabled = true;
+    box.value = '';
+    say('');
+
+    send(text).then(function () {
+      return refresh();
+    }).catch(function () {
+      // Put the words back. Losing what somebody typed is worse than an
+      // error message.
+      box.value = text;
+      say('That did not send. Try again in a moment.');
+    }).then(function () {
+      submit.disabled = false;
+      box.focus();
+    });
+  });
+
+  function mount() {
+    document.body.appendChild(host);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mount);
+  } else {
+    mount();
+  }
 })();
 `;
 }
