@@ -27,6 +27,8 @@ import {
   handoverReason,
   knowledgeKind,
   knowledgeStatus,
+  qaRunState,
+  qaVerdict,
   messageDirection,
   messageKind,
   templateCategory,
@@ -63,6 +65,10 @@ export const agent = pgTable(
       .notNull()
       .default('0.750'),
     mode: agentMode('mode').notNull().default('draft_only'),
+    /** Null means "the platform default", so a changed default reaches it. */
+    primaryModel: text('primary_model'),
+    backupModel: text('backup_model'),
+    maxReplyChars: integer('max_reply_chars').notNull().default(900),
     qaPassedAt: timestamp('qa_passed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
@@ -92,6 +98,13 @@ export const knowledgeSource = pgTable(
     status: knowledgeStatus('status').notNull().default('pending'),
     approvedBy: uuid('approved_by').references(() => appUser.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
+    /** Why extraction failed, shown to the owner rather than swallowed. */
+    extractError: text('extract_error'),
+    charCount: integer('char_count'),
+    extractedAt: timestamp('extracted_at', { withTimezone: true }),
+    rejectedBy: uuid('rejected_by').references(() => appUser.id, { onDelete: 'set null' }),
+    rejectedAt: timestamp('rejected_at', { withTimezone: true }),
+    rejectReason: text('reject_reason'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
   },
@@ -457,6 +470,75 @@ export const conversationAlert = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// agent_qa_run and agent_qa_item — the 50-question test (1.4.7, AI-07)
+//
+// The gate on auto_send reads agent.qaPassedAt; these two tables are what
+// makes a failed run useful. An owner needs to see which five answers were
+// wrong, not a score.
+// ---------------------------------------------------------------------------
+export const agentQaRun = pgTable(
+  'agent_qa_run',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agent.id, { onDelete: 'cascade' }),
+    startedBy: uuid('started_by').references(() => appUser.id, { onDelete: 'set null' }),
+    state: qaRunState('state').notNull().default('running'),
+    /** Stored per run, so raising the bar later cannot fail a passed run. */
+    requiredCount: integer('required_count').notNull().default(50),
+    passMark: numeric('pass_mark', { precision: 4, scale: 3 }).notNull().default('0.900'),
+    passed: boolean('passed'),
+    notes: text('notes'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().default(now),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('agent_qa_run_agent_idx').on(table.workspaceId, table.agentId, table.startedAt),
+  ],
+);
+
+export const agentQaItem = pgTable(
+  'agent_qa_item',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => agentQaRun.id, { onDelete: 'cascade' }),
+    ordinal: integer('ordinal').notNull(),
+    question: text('question').notNull(),
+    language: text('language').notNull().default('en'),
+    answer: text('answer'),
+    /** send, draft or handover — the decision is tested, not just the words. */
+    decision: text('decision'),
+    handoverReason: handoverReason('handover_reason'),
+    confidence: numeric('confidence', { precision: 4, scale: 3 }),
+    modelUsed: text('model_used'),
+    sourceChunkIds: uuid('source_chunk_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    verdict: qaVerdict('verdict').notNull().default('pending'),
+    judgedBy: uuid('judged_by').references(() => appUser.id, { onDelete: 'set null' }),
+    judgedAt: timestamp('judged_at', { withTimezone: true }),
+    comment: text('comment'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+  },
+  (table) => [
+    uniqueIndex('qa_item_unique_per_run').on(table.runId, table.ordinal),
+    index('agent_qa_item_run_idx').on(table.workspaceId, table.runId, table.ordinal),
+  ],
+);
+
+export type AgentQaRun = typeof agentQaRun.$inferSelect;
+export type AgentQaItem = typeof agentQaItem.$inferSelect;
 export type DraftReply = typeof draftReply.$inferSelect;
 export type ConversationNote = typeof conversationNote.$inferSelect;
 export type ConversationAlert = typeof conversationAlert.$inferSelect;

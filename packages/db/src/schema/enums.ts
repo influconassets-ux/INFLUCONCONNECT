@@ -46,6 +46,11 @@ export const agentMode = pgEnum('agent_mode', ['draft_only', 'auto_send']);
 
 export const knowledgeKind = pgEnum('knowledge_kind', ['web_page', 'pdf', 'document', 'faq']);
 
+/** The 50-question test (AI-07). */
+export const qaRunState = pgEnum('qa_run_state', ['running', 'complete', 'abandoned']);
+
+export const qaVerdict = pgEnum('qa_verdict', ['pending', 'good', 'wrong', 'unsafe']);
+
 export const knowledgeStatus = pgEnum('knowledge_status', [
   'pending',
   'extracting',

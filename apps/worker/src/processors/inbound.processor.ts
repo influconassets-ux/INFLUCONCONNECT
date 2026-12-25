@@ -7,18 +7,16 @@ import type pg from 'pg';
 /**
  * Routing an inbound message.
  *
- * In work package 1.2 this processor's job is to prove the pipeline: the
- * message is already persisted and de-duplicated, so here it is acknowledged
- * and the conversation is marked as awaiting a reply.
+ * The message is already persisted and de-duplicated by the time this runs,
+ * so this processor decides one thing: whether the assistant should look at
+ * it. If it should, the work is handed to the AI queue rather than done
+ * here, because reply generation waits on a model and inbound routing must
+ * not.
  *
- * The AI reply itself belongs to package 1.4 (knowledge and agent) and the
- * staff inbox to 1.3. This file is deliberately the seam between them: when
- * 1.4 lands, it adds a step here rather than changing how messages arrive.
- *
- * Writing it as a no-op that still runs — rather than not wiring the queue at
- * all — means the ordering guarantee, the retry schedule and the tenant
- * scoping are all exercised from day one, instead of being first tried on
- * the day the AI is switched on.
+ * The guards below are the first of two. The reply processor re-checks all
+ * of them immediately before it writes, because a job can sit in the
+ * backoff schedule for ten minutes and a staff member can take the
+ * conversation over in between.
  */
 
 export interface InboundJobData {
@@ -31,6 +29,12 @@ export interface InboundJobData {
 export interface InboundDeps {
   readonly pool: pg.Pool;
   readonly logger: Logger;
+  /**
+   * Hands the message to the AI queue. Optional so the processor can be
+   * tested alone, and so a deployment with the assistant switched off still
+   * routes messages into the inbox.
+   */
+  readonly enqueueReply?: (data: InboundJobData) => Promise<void>;
 }
 
 export function createInboundProcessor(deps: InboundDeps) {
@@ -68,7 +72,8 @@ export function createInboundProcessor(deps: InboundDeps) {
           return;
         }
 
-        deps.logger.info({ conversationId, messageId }, 'Inbound message ready for a reply');
+        deps.logger.info({ conversationId, messageId }, 'Handing the message to the assistant');
+        await deps.enqueueReply?.(job.data);
       },
     );
   };

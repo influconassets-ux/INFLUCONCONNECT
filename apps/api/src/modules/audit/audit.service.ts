@@ -35,7 +35,19 @@ export type AuditAction =
   | 'draft.edit'
   | 'draft.reject'
   | 'alert.acknowledge'
-  | 'inbox.settings';
+  | 'inbox.settings'
+  // Work package 1.4. Approving content is the single most consequential
+  // action an owner takes in this product: it is the moment a sentence
+  // becomes something the assistant may say to a customer unsupervised.
+  | 'knowledge.added'
+  | 'knowledge.approved'
+  | 'knowledge.rejected'
+  | 'knowledge.archived'
+  | 'knowledge.question_answered'
+  | 'agent.settings'
+  | 'agent.qa_started'
+  | 'agent.qa_judged'
+  | 'agent.qa_finished';
 
 export interface AuditEntry {
   readonly action: AuditAction;

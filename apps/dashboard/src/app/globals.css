@@ -853,3 +853,299 @@ select {
     text-align: left;
   }
 }
+
+/* ===========================================================================
+   The assistant's own screen (work package 1.4)
+ 
+   One ruled column rather than the inbox's three. The inbox is read standing
+   up between customers; this is read sitting down, once, while deciding
+   whether a machine may speak for the business. So it reads top to bottom
+   and it is allowed to be long.
+   =========================================================================== */
+
+.workbench {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--gap-4) var(--gap-3) 6rem;
+}
+
+.workbench__inner {
+  /* Under 80 characters at this size: these are paragraphs, not labels. */
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+.workbench__lede {
+  margin: 0 0 var(--gap-4);
+  color: var(--ink-2);
+  max-width: 34rem;
+}
+
+.panel + .panel {
+  margin-top: var(--gap-4);
+  border-top: 1px solid var(--rule);
+  padding-top: var(--gap-3);
+}
+
+.panel__title {
+  margin: 0 0 var(--gap-1);
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.panel__note {
+  margin: 0 0 var(--gap-3);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  max-width: 34rem;
+}
+
+/* --- A ruled list of things, the same device as the inbox queue --------- */
+
+.rows {
+  border-top: 1px solid var(--rule);
+}
+
+.row {
+  display: flex;
+  gap: var(--gap-2);
+  align-items: baseline;
+  padding: var(--gap-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.row__name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.row__meta {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.row__acts {
+  display: flex;
+  gap: var(--gap-1);
+  flex-shrink: 0;
+}
+
+.row--waiting .row__name {
+  font-weight: 600;
+}
+
+/* A status word, set in the ink it belongs to rather than in a pill. */
+.state {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+.state--approved {
+  color: var(--assist);
+}
+
+.state--waiting {
+  color: var(--signal);
+}
+
+.state--rejected,
+.state--archived {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+/* --- Settings ----------------------------------------------------------- */
+
+.setting {
+  padding: var(--gap-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.setting__label {
+  display: block;
+  margin-bottom: var(--gap-1);
+  font-weight: 600;
+}
+
+.setting__why {
+  display: block;
+  margin-bottom: var(--gap-1);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.setting input[type='text'],
+.setting input[type='number'],
+.setting select,
+.setting textarea {
+  width: 100%;
+  padding: var(--gap-1) var(--gap-2);
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+}
+
+.setting textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.setting__row {
+  display: flex;
+  gap: var(--gap-2);
+  align-items: center;
+}
+
+.setting__row input[type='number'] {
+  max-width: 7rem;
+}
+
+/* The locked switch: auto-send before the test has been passed. */
+.locked {
+  margin: var(--gap-1) 0 0;
+  padding: var(--gap-2);
+  background: var(--signal-sunk);
+  border-left: 3px solid var(--signal);
+  font-size: var(--step--1);
+}
+
+/* --- The 50-question test ------------------------------------------------ */
+
+.tally {
+  display: flex;
+  gap: var(--gap-3);
+  padding: var(--gap-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.tally__figure {
+  display: block;
+  font-size: var(--step-2);
+  line-height: 1.1;
+}
+
+.tally__label {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.tally__figure--good {
+  color: var(--assist);
+}
+
+.tally__figure--bad {
+  color: var(--signal);
+}
+
+/* One answered question, waiting for a verdict. */
+.item {
+  padding: var(--gap-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.item__q {
+  margin: 0 0 var(--gap-1);
+  font-weight: 600;
+}
+
+.item__a {
+  margin: 0 0 var(--gap-1);
+  padding-left: var(--gap-2);
+  border-left: 2px solid var(--assist);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.item__a--none {
+  border-left-color: var(--rule-strong);
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.item__meta {
+  margin: 0 0 var(--gap-2);
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.item__verdicts {
+  display: flex;
+  gap: var(--gap-1);
+  align-items: center;
+}
+
+.item__judged {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.verdict[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--sheet);
+  border-color: var(--ink);
+}
+
+.verdict--unsafe[aria-pressed='true'] {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+/* --- Extracted passages, shown before approval -------------------------- */
+
+.passages {
+  margin-top: var(--gap-2);
+  padding: var(--gap-2);
+  background: var(--sheet-sunk);
+  border: 1px solid var(--rule);
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.passage + .passage {
+  margin-top: var(--gap-2);
+  padding-top: var(--gap-2);
+  border-top: 1px solid var(--rule);
+}
+
+.passage p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.passage__where {
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+/* --- Adding content ------------------------------------------------------ */
+
+.adder {
+  padding: var(--gap-2);
+  background: var(--sheet-sunk);
+  border: 1px solid var(--rule);
+}
+
+.adder__tabs {
+  display: flex;
+  gap: var(--gap-1);
+  margin-bottom: var(--gap-2);
+}
+
+@media (max-width: 48rem) {
+  .workbench {
+    padding: var(--gap-3) var(--gap-2) 5rem;
+  }
+
+  .row {
+    flex-wrap: wrap;
+  }
+}

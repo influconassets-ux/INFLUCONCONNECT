@@ -68,3 +68,30 @@ export {
   type HeldConversation,
   type InboxSettings,
 } from './handover.js';
+
+export {
+  LANGUAGES,
+  decideReply,
+  detectLanguage,
+  riskIn,
+  statesAClaim,
+  unsourcedFigures,
+  type AgentMode,
+  type AgentSettings,
+  type Language,
+  type ReplyAction,
+  type ReplyCandidate,
+  type ReplyDecision,
+} from './agent.js';
+
+export {
+  CHUNK_MAX_CHARS,
+  CHUNK_MIN_CHARS,
+  CHUNK_OVERLAP_CHARS,
+  CHUNK_TARGET_CHARS,
+  chunkText,
+  htmlToText,
+  normaliseQuestion,
+  tidyText,
+  type Chunk,
+} from './knowledge.js';

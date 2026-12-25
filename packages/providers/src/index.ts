@@ -18,3 +18,24 @@ export {
   type DeliveryUpdate,
   type DeliveryState,
 } from './whatsapp/payload.js';
+
+export { AnthropicChatProvider, ModelError, type AnthropicOptions } from './ai/anthropic.js';
+
+export { ExtractiveChatProvider } from './ai/extractive.js';
+
+export { ModelPool, type PoolAttempt, type PoolResult } from './ai/pool.js';
+
+export {
+  MAX_SOURCE_CHARS,
+  buildSourceBlock,
+  buildSystemPrompt,
+  buildUserPrompt,
+} from './ai/prompt.js';
+
+export type {
+  ChatProvider,
+  Completion,
+  CompletionRequest,
+  EmbeddingProvider,
+  RetrievedChunk,
+} from './ai/types.js';

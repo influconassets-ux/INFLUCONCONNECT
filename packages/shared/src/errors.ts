@@ -107,11 +107,34 @@ export const forbidden = (message = 'Permission denied', ctx?: Record<string, un
 export const notFound = (resource: string, ctx?: Record<string, unknown>) =>
   new AppError('NOT_FOUND', `${resource} not found or not visible to caller`, { context: ctx });
 
+/**
+ * A conflict with the current state — and the caller is told what it was.
+ *
+ * The message is the public one. That is the opposite of `unauthenticated`
+ * and `notFound`, deliberately: a conflict is a statement about something
+ * the caller can already see ("another staff member is handling this",
+ * "that content has already been decided on"), so withholding it teaches
+ * them nothing they could not discover by refreshing, and leaves them
+ * staring at a button that appears broken.
+ *
+ * For a conflict whose detail must not be published, construct the AppError
+ * directly with a separate publicMessage.
+ */
 export const conflict = (message: string, ctx?: Record<string, unknown>) =>
-  new AppError('CONFLICT', message, { context: ctx });
+  new AppError('CONFLICT', message, { publicMessage: message, context: ctx });
 
+/**
+ * The request could not be used — and the caller is told why.
+ *
+ * Same reasoning. These messages name a field or a limit the caller
+ * controls; the generic fallback turns every one of them into "the request
+ * could not be processed as sent", which is useless on a form.
+ *
+ * Callers must therefore keep these messages free of internals. The ones in
+ * this codebase name a field, a size or a format, and nothing else.
+ */
 export const validationFailed = (message: string, ctx?: Record<string, unknown>) =>
-  new AppError('VALIDATION_FAILED', message, { context: ctx });
+  new AppError('VALIDATION_FAILED', message, { publicMessage: message, context: ctx });
 
 export const dependencyUnavailable = (dependency: string, cause?: unknown) =>
   new AppError('DEPENDENCY_UNAVAILABLE', `${dependency} is unavailable`, {

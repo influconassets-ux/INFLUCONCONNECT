@@ -17,6 +17,7 @@ import { CryptoModule } from './modules/crypto/crypto.module';
 import { DatabaseModule } from './modules/database/database.module';
 import { HealthModule } from './modules/health/health.module';
 import { InboxModule } from './modules/inbox/inbox.module';
+import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 import { MessagingModule } from './modules/messaging/messaging.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { RateLimitModule } from './modules/rate-limit/rate-limit.module';
@@ -51,6 +52,7 @@ import { WidgetModule } from './modules/widget/widget.module';
     ChannelsModule,
     MessagingModule,
     InboxModule,
+    KnowledgeModule,
     WebhooksModule,
     WidgetModule,
   ],

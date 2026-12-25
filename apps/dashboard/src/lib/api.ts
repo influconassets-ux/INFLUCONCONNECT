@@ -162,3 +162,79 @@ export interface InboxSettings {
   autoReturnToAi: boolean;
   autoReturnMinutes: number;
 }
+
+// --- The assistant (work package 1.4) ---------------------------------------
+
+export interface KnowledgeSource {
+  id: string;
+  kind: string;
+  title: string;
+  status: 'pending' | 'extracting' | 'awaiting_approval' | 'approved' | 'rejected' | 'archived';
+  sourceUrl: string | null;
+  charCount: number | null;
+  chunkCount: number;
+  extractError: string | null;
+  createdAt: string;
+  approvedAt: string | null;
+  rejectedAt: string | null;
+  rejectReason: string | null;
+}
+
+export interface Passage {
+  ordinal: number;
+  content: string;
+  locator: string | null;
+}
+
+export interface AgentSettingsView {
+  id: string;
+  name: string;
+  tone: string;
+  systemRules: string;
+  mode: 'draft_only' | 'auto_send';
+  confidenceLimit: number;
+  maxReplyChars: number;
+  primaryModel: string | null;
+  backupModel: string | null;
+  qaPassedAt: string | null;
+  approvedSources: number;
+}
+
+export interface QaRun {
+  id: string;
+  state: 'running' | 'complete' | 'abandoned';
+  requiredCount: number;
+  passMark: number;
+  passed: boolean | null;
+  startedAt: string;
+  finishedAt: string | null;
+  answered: number;
+  judged: number;
+  good: number;
+  wrong: number;
+  unsafe: number;
+}
+
+export interface QaItem {
+  id: string;
+  ordinal: number;
+  question: string;
+  answer: string | null;
+  decision: 'send' | 'draft' | 'handover' | null;
+  handoverReason: string | null;
+  confidence: number | null;
+  modelUsed: string | null;
+  language: string;
+  verdict: 'pending' | 'good' | 'wrong' | 'unsafe';
+  comment: string | null;
+  sources: { title: string; locator: string | null }[];
+}
+
+export interface UnansweredQuestion {
+  id: string;
+  question: string;
+  language: string;
+  occurrences: number;
+  lastSeenAt: string;
+  conversationId: string | null;
+}

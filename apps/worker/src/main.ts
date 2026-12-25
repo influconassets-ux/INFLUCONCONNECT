@@ -6,6 +6,7 @@ import { loadEnv } from '@influcon/config';
 import { configureTypeParsers, createPool } from '@influcon/db';
 
 import {
+  AI_WORKER_OPTIONS,
   backoffForAttempt,
   INBOX_SWEEP_INTERVAL_MS,
   INBOX_SWEEP_JOB,
@@ -17,6 +18,8 @@ import {
 import { createOutboundProcessor } from './processors/outbound.processor.js';
 import { createInboundProcessor } from './processors/inbound.processor.js';
 import { createInboxSweepProcessor } from './processors/inbox-sweep.processor.js';
+import { createReplyProcessor, type ReplyJobData } from './processors/reply.processor.js';
+import { createQaProcessor } from './processors/qa.processor.js';
 
 /**
  * Worker entry point.
@@ -78,17 +81,78 @@ async function bootstrap(): Promise<void> {
     backoffStrategy: (attemptsMade: number) => backoffForAttempt(attemptsMade),
   };
 
+  // The queues this process writes to, as opposed to the ones it reads.
+  const aiQueue = new Queue(QUEUE.AI, { ...QUEUE_OPTIONS, connection });
+  const outboundQueue = new Queue(QUEUE.OUTBOUND, { ...QUEUE_OPTIONS, connection });
+
+  // Live inbox updates travel on the same Redis channel the API subscribes
+  // to, so a draft written here appears on an open screen without a poll.
+  const publisher = connection.duplicate();
+  publisher.on('error', (error: Error) => logger.error({ err: error }, 'Redis publish error'));
+
+  const notifyInbox = async (event: {
+    type: string;
+    conversationId: string;
+    workspaceId: string;
+  }): Promise<void> => {
+    // The event carries a type and two ids and nothing else: a subscriber
+    // re-reads through the API, so a notification can never show a reader
+    // something they are not allowed to see.
+    await publisher.publish('inbox:events', JSON.stringify(event));
+  };
+
   const workers = [
     new Worker(QUEUE.OUTBOUND, createOutboundProcessor({ pool, keys, logger }), {
       ...WORKER_OPTIONS,
       connection,
       settings,
     }),
-    new Worker(QUEUE.INBOUND, createInboundProcessor({ pool, logger }), {
-      ...WORKER_OPTIONS,
-      connection,
-      settings,
-    }),
+    new Worker(
+      QUEUE.INBOUND,
+      createInboundProcessor({
+        pool,
+        logger,
+        enqueueReply: async (data) => {
+          await aiQueue.add('reply', data, {
+            // One reply job per inbound message, so a webhook replayed by
+            // Meta cannot produce a second reply. A hyphen, not a colon:
+            // BullMQ refuses a colon in a custom job id, and the API's
+            // producer already uses this spelling.
+            jobId: `reply-${data.messageId}`,
+          });
+        },
+      }),
+      { ...WORKER_OPTIONS, connection, settings },
+    ),
+    new Worker(
+      QUEUE.AI,
+      createReplyProcessor({
+        pool,
+        logger,
+        anthropicApiKey: env.ANTHROPIC_API_KEY,
+        timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+        enqueueOutbound: async (data: ReplyJobData) => {
+          if (!data.messageId) return;
+          // The same id the API's producer uses, so one message is never
+          // queued for sending twice under two different names.
+          await outboundQueue.add('send', data, { jobId: `outbound-${data.messageId}` });
+        },
+        notifyInbox,
+      }),
+      { ...WORKER_OPTIONS, ...AI_WORKER_OPTIONS, connection, settings },
+    ),
+    // The 50-question test, on its own queue so a run of fifty does not sit
+    // in front of a customer waiting for a reply.
+    new Worker(
+      QUEUE.QA,
+      createQaProcessor({
+        pool,
+        logger,
+        anthropicApiKey: env.ANTHROPIC_API_KEY,
+        timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+      }),
+      { ...WORKER_OPTIONS, ...AI_WORKER_OPTIONS, connection, settings },
+    ),
     // The inbox sweep: releases an idle takeover back to the AI and raises
     // waiting alerts. Concurrency 1 — two passes at once would do the same
     // work twice and contend on the same rows for no gain.

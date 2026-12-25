@@ -18,7 +18,14 @@ import {
 import { appUser, workspace } from './identity.js';
 import { contact, conversation } from './conversations.js';
 import { agent } from './conversations.js';
-import { bookingStatus, followUpStatus, leadScore, leadStage, paymentStatus } from './enums.js';
+import {
+  bookingStatus,
+  followUpStatus,
+  handoverReason,
+  leadScore,
+  leadStage,
+  paymentStatus,
+} from './enums.js';
 
 /**
  * `tstzrange` — a half-open timestamp range.
@@ -225,13 +232,27 @@ export const unansweredQuestion = pgTable(
       .notNull()
       .references(() => agent.id, { onDelete: 'cascade' }),
     question: text('question').notNull(),
+    /**
+     * Lower-cased, punctuation stripped, spaces collapsed, written by the
+     * application so the grouping rule lives in one tested place. The unique
+     * index on it is what makes the increment safe under two workers.
+     */
+    normalised: text('normalised'),
+    language: text('language').notNull().default('en'),
+    reason: handoverReason('reason').notNull().default('no_source'),
     occurrences: integer('occurrences').notNull().default(1),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().default(now),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().default(now),
+    conversationId: uuid('conversation_id'),
+    sourceId: uuid('source_id'),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     resolvedBy: uuid('resolved_by').references(() => appUser.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
   },
-  (table) => [index('unanswered_question_open_idx').on(table.workspaceId, table.occurrences)],
+  (table) => [
+    uniqueIndex('unanswered_question_normalised_unique').on(table.workspaceId, table.normalised),
+    index('unanswered_question_open_idx').on(table.workspaceId, table.occurrences),
+  ],
 );
 
 export type Lead = typeof lead.$inferSelect;

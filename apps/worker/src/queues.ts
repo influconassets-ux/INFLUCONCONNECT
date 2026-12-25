@@ -16,6 +16,11 @@ export const QUEUE = {
   INBOUND: 'inbound',
   /** Knowledge search and reply generation. */
   AI: 'ai',
+  /**
+   * The 50-question test. Separate from AI on purpose: a run of fifty
+   * questions must not sit in front of a customer waiting for a reply.
+   */
+  QA: 'qa',
   /** Sends to Meta, Telegram and the chat widget. */
   OUTBOUND: 'outbound',
   /** Timers: hold expiry, follow-ups, reminders, daily reports. */
@@ -93,6 +98,19 @@ export function conversationGroupKey(conversationId: string): string {
 export function idempotentJobId(provider: string, externalId: string): string {
   return `${provider}:${externalId}`;
 }
+
+/**
+ * The AI queue runs fewer jobs at once than the rest.
+ *
+ * Each job holds a provider connection for up to fifteen seconds, so the
+ * limit here is about how many of those we are willing to have open at
+ * once, not about database or CPU load. Three is a starting point; the
+ * pilot will give a real number.
+ */
+export const AI_WORKER_OPTIONS = {
+  concurrency: 3,
+  limiter: { max: 10, duration: 1_000 },
+} as const;
 
 /**
  * The inbox sweep: one pass a minute.

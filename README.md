@@ -152,10 +152,26 @@ send with delivery status, the 24-hour rule, the widget and channel setup.
 1.3 team inbox: the queue, the conversation screen, takeover and hand-back,
 drafts, notes, alerts, the idle sweep, signing in, and the website chat
 bubble a visitor actually types into.
+1.4 knowledge and the AI agent: the approval queue for what the assistant may
+say, lexical and fuzzy retrieval over approved passages only, a model pool
+that fails over and falls back to quoting a source, the send/draft/handover
+decision as pure rules, the 50-question test that gates unsupervised sending,
+and the unanswered-question list.
 
-**Next.** 1.4 knowledge and the AI agent — until it lands, the assistant's
-side of a conversation is whatever 1.2 sends, and every reply in the inbox
-is written by a person.
+**Next.** 1.5 leads.
+
+One task in 1.4 is **not** built: 1.4.6 voice notes (speech-to-text). It needs
+a transcription provider and WhatsApp media download; the env contract has the
+key slot, nothing reads it yet.
+
+The assistant answers only from text an owner has **approved**. Retrieval reads
+a single view, `approved_knowledge`, which carries the approval condition in
+its own definition, so unapproved text is not reachable by a route that forgets
+to filter. It may send on its own only after it has answered 50 test questions
+through the same queue, retrieval and rules that serve a real customer, and
+changing its tone, rules or models clears that pass and returns it to drafts.
+Low confidence produces a draft, not a handover; a risk in the customer's own
+words produces a handover before anything else is considered.
 
 A takeover is **held, not owned** (1.3.2). Once a staff member takes over,
 the AI is silent — re-read in the sending transaction and enforced again by

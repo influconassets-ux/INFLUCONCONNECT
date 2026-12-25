@@ -19,6 +19,7 @@ export const QUEUE = {
   AI: 'ai',
   OUTBOUND: 'outbound',
   SCHEDULED: 'scheduled',
+  QA: 'qa',
 } as const;
 
 export interface InboundJob {
@@ -33,6 +34,13 @@ export interface OutboundJob {
   readonly conversationId: string;
   /** The already-persisted message row to send. */
   readonly messageId: string;
+  readonly requestId: string;
+}
+
+export interface QaJob {
+  readonly workspaceId: string;
+  readonly runId: string;
+  readonly itemId: string;
   readonly requestId: string;
 }
 
@@ -60,6 +68,17 @@ export class QueueService implements OnApplicationShutdown {
    */
   async enqueueInbound(job: InboundJob): Promise<void> {
     await this.add(QUEUE.INBOUND, 'route', job, `inbound-${job.messageId}`, job.conversationId);
+  }
+
+  /**
+   * Enqueue one question of the 50-question test (AI-07).
+   *
+   * Answered by the same worker, the same retrieval and the same decision
+   * rules that answer a real customer. That is the whole point of the test,
+   * so it goes through the queue rather than being answered inline here.
+   */
+  async enqueueQaItem(job: QaJob): Promise<void> {
+    await this.add(QUEUE.QA, 'answer', job, `qa-${job.itemId}`, job.runId);
   }
 
   /** Enqueue a persisted outbound message for delivery. */

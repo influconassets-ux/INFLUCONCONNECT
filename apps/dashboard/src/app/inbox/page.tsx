@@ -238,7 +238,18 @@ export default function InboxPage() {
     <div className="shell">
       <header className="masthead">
         <p className="masthead__name">InfluCon Connect</p>
-        <span className="masthead__where">Inbox</span>
+        <span className="masthead__where" aria-current="page">
+          Inbox
+        </span>
+        <button
+          type="button"
+          className="linkish masthead__where"
+          onClick={() => {
+            router.push('/assistant');
+          }}
+        >
+          Assistant
+        </button>
         <span className="masthead__spacer" />
         {me ? <span className="masthead__who">{me.name}</span> : null}
         <button type="button" className="linkish masthead__who" onClick={() => void signOut()}>

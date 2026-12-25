@@ -1,0 +1,36 @@
+-- ===========================================================================
+-- 0013_view_security_invoker.sql
+--
+-- Fixes a cross-tenant read introduced by 0012, found by the test written
+-- for it in the same hour. This is the worst class of bug this product can
+-- have, so the reasoning is recorded in full.
+--
+-- 0012 created `approved_knowledge` as a plain view and its comment claimed
+-- the view "inherits row-level security from the tables beneath it". That
+-- is false. In PostgreSQL a view's underlying reads run as the view's
+-- OWNER unless `security_invoker` is set. The owner here is
+-- `influcon_migrator`, which holds BYPASSRLS so that migrations can
+-- backfill. So every workspace's approved content was readable through the
+-- view by any caller — and the retrieval query the assistant uses reads
+-- nothing else.
+--
+-- Nothing shipped on it: the view existed for less than an hour and only a
+-- test ever queried it. The lesson is the same one this codebase has now
+-- learned four times, and it generalises past RLS: a security property that
+-- is asserted in a comment and not proved by a test is not a property.
+--
+--   0007  widget sessions read unscoped, matched nothing
+--   0009  session lookup read unscoped, nobody could sign in
+--   0010  the inbox sweep read unscoped, released nothing
+--   0013  a view read as its owner, and crossed the tenant line
+--
+-- The first three failed closed and were merely broken. This one failed
+-- open. That is the difference between an outage and an incident.
+--
+-- `security_invoker = true` makes the view evaluate its reads as the
+-- querying role, so `tenant_isolation` on knowledge_chunk and
+-- knowledge_source applies to the caller, as intended. The view keeps its
+-- other job — carrying the approval test so no query can forget it.
+-- ===========================================================================
+
+ALTER VIEW approved_knowledge SET (security_invoker = true);
