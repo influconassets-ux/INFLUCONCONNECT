@@ -35,6 +35,14 @@ export interface InboundDeps {
    * routes messages into the inbox.
    */
   readonly enqueueReply?: (data: InboundJobData) => Promise<void>;
+  /**
+   * Hands the message to the lead queue.
+   *
+   * Called before the assistant guards below, and on purpose: a
+   * conversation a staff member has taken over is still a lead, and a
+   * workspace running with the assistant switched off still has a pipeline.
+   */
+  readonly enqueueLead?: (data: InboundJobData) => Promise<void>;
 }
 
 export function createInboundProcessor(deps: InboundDeps) {
@@ -63,6 +71,12 @@ export function createInboundProcessor(deps: InboundDeps) {
           deps.logger.warn({ conversationId }, 'Inbound job for an unknown conversation');
           return;
         }
+
+        // Lead capture (1.5.1) runs regardless of who is answering, so it
+        // comes before every assistant guard below. The two queues are
+        // independent: a model outage must not cost the business a lead,
+        // and a lead-capture failure must not stop a reply.
+        await deps.enqueueLead?.(job.data);
 
         // IN-02: once a staff member has taken over, the AI stays silent.
         // Checked here as well as at send time, so a queued job cannot

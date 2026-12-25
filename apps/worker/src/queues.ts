@@ -21,6 +21,15 @@ export const QUEUE = {
    * questions must not sit in front of a customer waiting for a reply.
    */
   QA: 'qa',
+  /**
+   * Lead capture and scoring.
+   *
+   * Separate from AI because it must run whether or not the assistant is
+   * involved: a conversation a staff member took over is still a lead, and
+   * a workspace with the assistant switched off still has a pipeline. It
+   * does no model work, so it is cheap and never blocks a reply.
+   */
+  LEAD: 'lead',
   /** Sends to Meta, Telegram and the chat widget. */
   OUTBOUND: 'outbound',
   /** Timers: hold expiry, follow-ups, reminders, daily reports. */

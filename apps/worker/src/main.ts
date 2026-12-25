@@ -17,6 +17,7 @@ import {
 } from './queues.js';
 import { createOutboundProcessor } from './processors/outbound.processor.js';
 import { createInboundProcessor } from './processors/inbound.processor.js';
+import { createLeadProcessor } from './processors/lead.processor.js';
 import { createInboxSweepProcessor } from './processors/inbox-sweep.processor.js';
 import { createReplyProcessor, type ReplyJobData } from './processors/reply.processor.js';
 import { createQaProcessor } from './processors/qa.processor.js';
@@ -84,6 +85,7 @@ async function bootstrap(): Promise<void> {
   // The queues this process writes to, as opposed to the ones it reads.
   const aiQueue = new Queue(QUEUE.AI, { ...QUEUE_OPTIONS, connection });
   const outboundQueue = new Queue(QUEUE.OUTBOUND, { ...QUEUE_OPTIONS, connection });
+  const leadQueue = new Queue(QUEUE.LEAD, { ...QUEUE_OPTIONS, connection });
 
   // Live inbox updates travel on the same Redis channel the API subscribes
   // to, so a draft written here appears on an open screen without a poll.
@@ -121,6 +123,15 @@ async function bootstrap(): Promise<void> {
             jobId: `reply-${data.messageId}`,
           });
         },
+        enqueueLead: async (data) => {
+          // Same spelling rule as above. One capture job per inbound
+          // message; the capture itself is idempotent anyway, because the
+          // partial unique index from 0014 refuses a second open lead on
+          // one conversation.
+          await leadQueue.add('capture', data, {
+            jobId: `lead-${data.messageId}`,
+          });
+        },
       }),
       { ...WORKER_OPTIONS, connection, settings },
     ),
@@ -156,6 +167,11 @@ async function bootstrap(): Promise<void> {
     // The inbox sweep: releases an idle takeover back to the AI and raises
     // waiting alerts. Concurrency 1 — two passes at once would do the same
     // work twice and contend on the same rows for no gain.
+    new Worker(QUEUE.LEAD, createLeadProcessor({ pool, logger }), {
+      ...WORKER_OPTIONS,
+      connection,
+      settings,
+    }),
     new Worker(QUEUE.SCHEDULED, createInboxSweepProcessor({ pool, logger }), {
       ...WORKER_OPTIONS,
       concurrency: 1,

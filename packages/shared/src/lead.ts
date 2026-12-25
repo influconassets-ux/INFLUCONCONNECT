@@ -149,6 +149,15 @@ function deva(...words: string[]): string {
   return `${DEVA_START}(?:${words.join('|')})${DEVA_END}`;
 }
 
+/*
+ * Every pattern below is assembled at module load from string literals in this
+ * file — `String.raw` fragments and `deva()`, which joins literal Devanagari
+ * words. No caller input ever reaches the RegExp constructor, so the ReDoS
+ * concern the rule guards against cannot arise here. The rule fires only
+ * because the argument is a concatenation rather than a single literal.
+ */
+/* eslint-disable security/detect-non-literal-regexp */
+
 /**
  * Buying-intent patterns, in the customer's words.
  *

@@ -47,7 +47,10 @@ export type AuditAction =
   | 'agent.settings'
   | 'agent.qa_started'
   | 'agent.qa_judged'
-  | 'agent.qa_finished';
+  | 'agent.qa_finished'
+  | 'lead.created'
+  | 'lead.moved'
+  | 'lead.assigned';
 
 export interface AuditEntry {
   readonly action: AuditAction;

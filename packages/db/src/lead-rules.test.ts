@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test';
 
 import pg from 'pg';
 
-import { createDatabase, createPool, type Database } from '../dist/client.js';
+import { createPool } from '../dist/client.js';
 
 /**
  * Work package 1.5: what the database guarantees about leads.
@@ -30,7 +30,6 @@ const describeIfDb = connectionString ? describe : describe.skip;
 
 describeIfDb('lead rules (work package 1.5)', () => {
   let pool: pg.Pool;
-  let db: Database;
   let admin: pg.Pool;
 
   let workspaceA: string;
@@ -43,7 +42,6 @@ describeIfDb('lead rules (work package 1.5)', () => {
 
   before(async () => {
     pool = createPool({ connectionString: connectionString!, max: 4, ssl: false });
-    db = createDatabase(pool);
     admin = new pg.Pool({
       connectionString: process.env['DATABASE_MIGRATION_URL'] ?? connectionString!,
       max: 2,
