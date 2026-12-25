@@ -38,6 +38,13 @@ export const workspace = pgTable('workspace', {
   status: workspaceStatus('status').notNull().default('provisioning'),
   featureFlags: jsonb('feature_flags').notNull().default({}),
   quietHours: jsonb('quiet_hours').notNull().default({ start: '21:00', end: '09:00' }),
+  /** Inbox timings: waiting alerts, staff-idle alerts and auto-return. */
+  inboxSettings: jsonb('inbox_settings').notNull().default({
+    waitingAlertMinutes: 5,
+    staffIdleAlertMinutes: 5,
+    autoReturnToAi: true,
+    autoReturnMinutes: 15,
+  }),
   retentionDays: integer('retention_days'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),

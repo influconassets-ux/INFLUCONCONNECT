@@ -7,6 +7,7 @@ import { loadEnv } from '@influcon/config';
 import { buildLoggerConfig } from './common/logger.config';
 import { RequestContextMiddleware } from './common/request-context.middleware';
 import { SessionContextInterceptor } from './common/session-context.interceptor';
+import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { PermissionsGuard } from './modules/auth/permissions.guard';
@@ -15,6 +16,7 @@ import { ConfigModule } from './modules/config/config.module';
 import { CryptoModule } from './modules/crypto/crypto.module';
 import { DatabaseModule } from './modules/database/database.module';
 import { HealthModule } from './modules/health/health.module';
+import { InboxModule } from './modules/inbox/inbox.module';
 import { MessagingModule } from './modules/messaging/messaging.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { RateLimitModule } from './modules/rate-limit/rate-limit.module';
@@ -40,6 +42,7 @@ import { WidgetModule } from './modules/widget/widget.module';
     ConfigModule,
     CryptoModule,
     DatabaseModule,
+    AuditModule,
     AuthModule,
     HealthModule,
     RedisModule,
@@ -47,6 +50,7 @@ import { WidgetModule } from './modules/widget/widget.module';
     QueueModule,
     ChannelsModule,
     MessagingModule,
+    InboxModule,
     WebhooksModule,
     WidgetModule,
   ],

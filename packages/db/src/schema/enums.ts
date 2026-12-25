@@ -130,3 +130,30 @@ export const templateCategory = pgEnum('template_category', [
   'authentication',
   'marketing',
 ]);
+
+export const aiReturnReason = pgEnum('ai_return_reason', [
+  'staff_handback',
+  'staff_idle',
+  'staff_unavailable',
+  'owner_override',
+]);
+
+export const draftState = pgEnum('draft_state', [
+  'pending',
+  'approved',
+  'edited',
+  'rejected',
+  'superseded',
+]);
+
+export const alertKind = pgEnum('alert_kind', [
+  'waiting_too_long',
+  'urgent',
+  'angry',
+  'handover_requested',
+  'staff_idle',
+  'window_closing',
+  'returned_to_ai',
+]);
+
+export const alertState = pgEnum('alert_state', ['open', 'acknowledged', 'resolved']);

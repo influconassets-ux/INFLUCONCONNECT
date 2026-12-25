@@ -189,7 +189,20 @@ export class OutboundService {
 
       await tx
         .update(schema.conversation)
-        .set({ lastMessageAt: sql`now()` })
+        .set({
+          lastMessageAt: sql`now()`,
+          // Somebody answered, so the customer is no longer waiting and the
+          // IN-04 alert sweep should stop considering this conversation.
+          awaitingReplySince: null,
+          // A reply from a person counts as attending to the conversation,
+          // which is what the staff-idle sweep measures. Writing it here
+          // rather than in the inbox means it is true however the reply was
+          // sent, including from a future mobile app.
+          staffLastActivityAt:
+            input.kind === 'staff_reply'
+              ? sql`now()`
+              : sql`${schema.conversation.staffLastActivityAt}`,
+        })
         .where(eq(schema.conversation.id, input.conversationId));
 
       return { messageId, deduplicated: false };

@@ -150,7 +150,18 @@ signature verification, error boundary, redacted logging, health endpoints,
 local infrastructure and CI. 1.2 WhatsApp and website chat: Cloud API ingest,
 send with delivery status, the 24-hour rule, the widget and channel setup.
 
-**Next.** 1.3 team inbox.
+**In progress.** 1.3 team inbox: the API, the rules and the sweep are
+built and verified; the dashboard screens are the remaining part.
+
+A takeover is **held, not owned** (1.3.2). Once a staff member takes over,
+the AI is silent — re-read in the sending transaction and enforced again by
+a trigger. But a takeover that never ends is a customer left waiting on
+somebody who has gone home, so it ends three ways: the staff member hands it
+back, the sweep returns it after the workspace's idle window, or their
+session lapses. Conversations taken over for a complaint, a safety risk or
+an explicit request for a human are **never** returned automatically; they
+escalate to the owner instead. The rules are pure functions in
+[handover.ts](packages/shared/src/handover.ts); the worker applies them.
 
 Build order is set by [BUILD-ORDER.md](docs/BUILD-ORDER.md), not by the Scope
 of Work timeline. Chat and support first (1.3 to 1.9, then the pilot), then
@@ -160,6 +171,13 @@ leads, campaigns and calls (3.5, 4.1, 4.2), then Work Manager last (3.1 to
 ---
 
 ## Conventions
+
+- **No unscoped query can read a tenant table.** Row-level security filters
+  it to nothing, silently — which is how the widget-session lookup (0007),
+  the session lookup (0009) and the inbox sweep (0010) each came to do
+  nothing at all while reporting success. Crossing the tenant line is always
+  a narrow `SECURITY DEFINER` function with a pinned `search_path`, revoked
+  from PUBLIC, returning the least it can.
 
 - Every workspace-scoped table carries `workspace_id`, `created_at`,
   `updated_at`, and is registered with `app_enable_tenant_rls()`.

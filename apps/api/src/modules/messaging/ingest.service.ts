@@ -87,6 +87,11 @@ export class IngestService {
           .set({
             lastCustomerMessageAt: inbound.sentAt,
             lastMessageAt: inbound.sentAt,
+            // The waiting clock (IN-04) starts at the FIRST unanswered
+            // message and is not restarted by the follow-ups an impatient
+            // customer sends. Restarting it would hide exactly the
+            // conversations that need attention most.
+            awaitingReplySince: sql`COALESCE(${schema.conversation.awaitingReplySince}, ${inbound.sentAt})`,
             // A closed conversation reopens when the customer writes again.
             state: sql`CASE WHEN ${schema.conversation.state} = 'closed'
                             THEN 'ai_active'::conversation_state

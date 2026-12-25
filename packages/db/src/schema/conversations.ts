@@ -16,10 +16,14 @@ import {
 import { appUser, bytea, citext, workspace } from './identity.js';
 import {
   agentMode,
+  aiReturnReason,
+  alertKind,
+  alertState,
   channelStatus,
   channelType,
   conversationState,
   deliveryStatus,
+  draftState,
   handoverReason,
   knowledgeKind,
   knowledgeStatus,
@@ -256,6 +260,15 @@ export const conversation = pgTable(
     takenOverBy: uuid('taken_over_by').references(() => appUser.id, { onDelete: 'set null' }),
     handoverReason: handoverReason('handover_reason'),
     lastCustomerMessageAt: timestamp('last_customer_message_at', { withTimezone: true }),
+    /** Last time the holding staff member acted. Idle is measured from here. */
+    staffLastActivityAt: timestamp('staff_last_activity_at', { withTimezone: true }),
+    returnedToAiAt: timestamp('returned_to_ai_at', { withTimezone: true }),
+    returnReason: aiReturnReason('return_reason'),
+    handoverCount: integer('handover_count').notNull().default(0),
+    summary: text('summary'),
+    summaryAt: timestamp('summary_at', { withTimezone: true }),
+    /** Set while a customer waits for any reply; cleared when one goes out. */
+    awaitingReplySince: timestamp('awaiting_reply_since', { withTimezone: true }),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
@@ -355,6 +368,98 @@ export const widgetSession = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// draft_reply — a proposed answer waiting for a human (task 1.3.3).
+//
+// Not a row in `message`: a draft can be edited, rejected or abandoned, and
+// the transcript is append-only so it cannot be rewritten afterwards.
+// ---------------------------------------------------------------------------
+export const draftReply = pgTable(
+  'draft_reply',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversation.id, { onDelete: 'cascade' }),
+    state: draftState('state').notNull().default('pending'),
+    body: text('body').notNull(),
+    /** What the human actually sent, when they changed it. */
+    editedBody: text('edited_body'),
+    confidence: numeric('confidence', { precision: 4, scale: 3 }),
+    modelUsed: text('model_used'),
+    sourceChunkIds: uuid('source_chunk_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    decidedBy: uuid('decided_by').references(() => appUser.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    rejectReason: text('reject_reason'),
+    messageId: uuid('message_id').references(() => message.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+  },
+  (table) => [
+    uniqueIndex('draft_pending_per_conversation').on(table.conversationId),
+    index('draft_queue_idx').on(table.workspaceId, table.state, table.createdAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// conversation_note — internal notes (task 1.3.4). Append-only.
+// ---------------------------------------------------------------------------
+export const conversationNote = pgTable(
+  'conversation_note',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversation.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id').references(() => appUser.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+  },
+  (table) => [index('conversation_note_idx').on(table.conversationId, table.createdAt)],
+);
+
+// ---------------------------------------------------------------------------
+// conversation_alert — IN-04 staff alerts (task 1.3.5).
+// ---------------------------------------------------------------------------
+export const conversationAlert = pgTable(
+  'conversation_alert',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversation.id, { onDelete: 'cascade' }),
+    kind: alertKind('kind').notNull(),
+    state: alertState('state').notNull().default('open'),
+    detail: text('detail'),
+    acknowledgedBy: uuid('acknowledged_by').references(() => appUser.id, {
+      onDelete: 'set null',
+    }),
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+  },
+  (table) => [
+    uniqueIndex('alert_open_per_kind').on(table.conversationId, table.kind),
+    index('alert_inbox_idx').on(table.workspaceId, table.state, table.createdAt),
+  ],
+);
+
+export type DraftReply = typeof draftReply.$inferSelect;
+export type ConversationNote = typeof conversationNote.$inferSelect;
+export type ConversationAlert = typeof conversationAlert.$inferSelect;
 export type Agent = typeof agent.$inferSelect;
 export type MessageTemplate = typeof messageTemplate.$inferSelect;
 export type WidgetSession = typeof widgetSession.$inferSelect;

@@ -93,3 +93,14 @@ export function conversationGroupKey(conversationId: string): string {
 export function idempotentJobId(provider: string, externalId: string): string {
   return `${provider}:${externalId}`;
 }
+
+/**
+ * The inbox sweep: one pass a minute.
+ *
+ * A minute is the resolution of every window it enforces — the shortest
+ * configurable idle alert is one minute — and it is cheap: one indexed
+ * query over conversations where a customer is actually waiting.
+ */
+export const INBOX_SWEEP_SCHEDULER = 'inbox-sweep';
+export const INBOX_SWEEP_JOB = 'inbox-sweep';
+export const INBOX_SWEEP_INTERVAL_MS = 60_000;

@@ -54,3 +54,17 @@ export {
   ENVELOPE_KEY_BYTES,
   type EncryptionAad,
 } from './envelope.js';
+
+export {
+  DEFAULT_INBOX_SETTINGS,
+  HANDOVER_REASONS,
+  NO_AUTO_RETURN_REASONS,
+  isSensitive,
+  readInboxSettings,
+  reviewTakeover,
+  waitingTooLong,
+  type HandoverAction,
+  type HandoverReason,
+  type HeldConversation,
+  type InboxSettings,
+} from './handover.js';

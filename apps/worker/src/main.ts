@@ -1,13 +1,22 @@
-import { Worker } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import pino from 'pino';
 
 import { loadEnv } from '@influcon/config';
 import { configureTypeParsers, createPool } from '@influcon/db';
 
-import { backoffForAttempt, QUEUE, WORKER_OPTIONS } from './queues.js';
+import {
+  backoffForAttempt,
+  INBOX_SWEEP_INTERVAL_MS,
+  INBOX_SWEEP_JOB,
+  INBOX_SWEEP_SCHEDULER,
+  QUEUE,
+  QUEUE_OPTIONS,
+  WORKER_OPTIONS,
+} from './queues.js';
 import { createOutboundProcessor } from './processors/outbound.processor.js';
 import { createInboundProcessor } from './processors/inbound.processor.js';
+import { createInboxSweepProcessor } from './processors/inbox-sweep.processor.js';
 
 /**
  * Worker entry point.
@@ -80,7 +89,30 @@ async function bootstrap(): Promise<void> {
       connection,
       settings,
     }),
+    // The inbox sweep: releases an idle takeover back to the AI and raises
+    // waiting alerts. Concurrency 1 — two passes at once would do the same
+    // work twice and contend on the same rows for no gain.
+    new Worker(QUEUE.SCHEDULED, createInboxSweepProcessor({ pool, logger }), {
+      ...WORKER_OPTIONS,
+      concurrency: 1,
+      connection,
+      settings,
+    }),
   ];
+
+  // Register the repeat. BullMQ keeps one scheduler entry per key, so
+  // starting a second worker process does not double the sweep rate.
+  const scheduled = new Queue(QUEUE.SCHEDULED, { ...QUEUE_OPTIONS, connection });
+  await scheduled.upsertJobScheduler(
+    INBOX_SWEEP_SCHEDULER,
+    { every: INBOX_SWEEP_INTERVAL_MS },
+    {
+      name: INBOX_SWEEP_JOB,
+      // A missed sweep is caught by the next one a minute later, so an old
+      // queued copy is worth nothing and would only pile up after an outage.
+      opts: { removeOnComplete: true, removeOnFail: { count: 50 } },
+    },
+  );
 
   for (const worker of workers) {
     worker.on('failed', (job, error) => {
