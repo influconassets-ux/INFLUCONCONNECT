@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { after, before, describe, it } from 'node:test';
 
+import { dbError } from './db-error.ts';
+
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
 
@@ -200,7 +202,7 @@ describeIfDb('messaging rules (work package 1.2)', () => {
           VALUES (${workspaceA}, ${conversationA}, 'outbound', 'staff_reply', 'too late')
         `),
       ),
-      /service window closed/i,
+      dbError(/service window closed/i),
       'the database itself must refuse a free-form reply outside the window',
     );
   });
@@ -230,7 +232,7 @@ describeIfDb('messaging rules (work package 1.2)', () => {
           VALUES (${workspaceA}, ${conversationA}, 'outbound', 'staff_reply', 'cold open')
         `),
       ),
-      /service window closed/i,
+      dbError(/service window closed/i),
     );
 
     await withTenant(db, ctx(workspaceA), async (tx) =>
@@ -318,7 +320,7 @@ describeIfDb('messaging rules (work package 1.2)', () => {
          VALUES ($1, 'web_widget', $2, $3, ARRAY[]::text[], 'connected')`,
         [workspaceA, `wgt-empty-${String(Date.now())}`, `pk_empty_${String(Date.now())}`],
       ),
-      /channel_widget_shape/,
+      dbError(/channel_widget_shape/),
       'a public endpoint with an empty allowlist must not be storable',
     );
   });
@@ -337,7 +339,7 @@ describeIfDb('messaging rules (work package 1.2)', () => {
             origin,
           ],
         ),
-        /channel_origins_well_formed|channel_widget_shape/,
+        dbError(/channel_origins_well_formed|channel_widget_shape/),
         `"${origin}" must be rejected`,
       );
     }
@@ -360,7 +362,7 @@ describeIfDb('messaging rules (work package 1.2)', () => {
          VALUES ($1, 'web_widget', $2, $3, ARRAY['https://two.example.com'], 'connected')`,
         [workspaceB, `wgt-two-${key}`, key],
       ),
-      /channel_widget_public_key_unique/,
+      dbError(/channel_widget_public_key_unique/),
       'two workspaces must never share a site key',
     );
   });
@@ -423,7 +425,7 @@ describeIfDb('messaging rules (work package 1.2)', () => {
           VALUES (${workspaceB}, ${conversationA}, 'outbound', 'staff_reply', 'not yours')
         `),
       ),
-      /conversation .* has no channel|violates|policy/i,
+      dbError(/conversation .* has no channel|violates|policy/i),
     );
   });
 
