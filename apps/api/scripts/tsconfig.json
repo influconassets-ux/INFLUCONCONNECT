@@ -1,0 +1,11 @@
+{
+  "// why": "Dev scripts are ES modules (.mts) run straight from source by node --experimental-strip-types, so they cannot sit in the API’s CommonJS build. Their own project keeps them type-checked and lintable without changing what ships.",
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["**/*.ts", "**/*.mts"]
+}

@@ -4,14 +4,15 @@
   "private": true,
   "scripts": {
     "build": "nest build",
-    "dev": "cross-env NODE_OPTIONS=--env-file-if-exists=../../.env nest start --watch",
+    "dev": "node --env-file-if-exists=../../.env ./node_modules/@nestjs/cli/bin/nest.js start --watch",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p scripts/tsconfig.json",
     "test": "jest --passWithNoTests",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:security": "jest --testPathPattern \"security|guard|crypto|signature\" --passWithNoTests",
-    "test:e2e": "jest --config test/jest-e2e.json --passWithNoTests"
+    "test:e2e": "jest --config test/jest-e2e.json --passWithNoTests",
+    "seed:dev": "node --env-file-if-exists=../../.env --experimental-strip-types scripts/seed-dev.mts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.1",
