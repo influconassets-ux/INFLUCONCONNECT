@@ -46,7 +46,7 @@ export interface QaDeps {
   readonly timeoutMs?: number;
 }
 
-const DEFAULT_PRIMARY_MODEL = 'claude-sonnet-4-5';
+const DEFAULT_PRIMARY_MODEL = 'claude-sonnet-5-6';
 
 export function createQaProcessor(deps: QaDeps) {
   const db = createDatabase(deps.pool);

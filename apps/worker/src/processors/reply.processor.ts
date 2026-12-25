@@ -96,7 +96,7 @@ interface Prepared {
 }
 
 /** Used when an agent names no model of its own. */
-const DEFAULT_PRIMARY_MODEL = 'claude-sonnet-4-5';
+const DEFAULT_PRIMARY_MODEL = 'claude-sonnet-5-6';
 
 export interface Answer {
   readonly text: string | null;
