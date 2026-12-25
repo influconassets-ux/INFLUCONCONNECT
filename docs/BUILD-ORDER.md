@@ -24,8 +24,8 @@ business can be run on this alone.
 |---|---|---|
 | 1 | 1.1 Platform base | done |
 | 2 | 1.2 WhatsApp and website chat | done |
-| 3 | 1.3 Team inbox | next |
-| 4 | 1.4 Knowledge and AI agent | |
+| 3 | 1.3 Team inbox | done |
+| 4 | 1.4 Knowledge and AI agent | next |
 | 5 | 1.5 Leads | |
 | 6 | 1.6 Booking and payments — payment links, reminders | |
 | 7 | 1.7 Follow-ups — the automatic messages, with stop rules | |

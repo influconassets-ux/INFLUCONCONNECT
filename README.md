@@ -149,9 +149,13 @@ enforced RLS, migration runner, crypto services, sessions and guards, webhook
 signature verification, error boundary, redacted logging, health endpoints,
 local infrastructure and CI. 1.2 WhatsApp and website chat: Cloud API ingest,
 send with delivery status, the 24-hour rule, the widget and channel setup.
+1.3 team inbox: the queue, the conversation screen, takeover and hand-back,
+drafts, notes, alerts, the idle sweep, signing in, and the website chat
+bubble a visitor actually types into.
 
-**In progress.** 1.3 team inbox: the API, the rules and the sweep are
-built and verified; the dashboard screens are the remaining part.
+**Next.** 1.4 knowledge and the AI agent — until it lands, the assistant's
+side of a conversation is whatever 1.2 sends, and every reply in the inbox
+is written by a person.
 
 A takeover is **held, not owned** (1.3.2). Once a staff member takes over,
 the AI is silent — re-read in the sending transaction and enforced again by
