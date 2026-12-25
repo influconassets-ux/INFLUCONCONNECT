@@ -35,6 +35,17 @@ const booleanish = z
   .enum(['true', 'false', '1', '0'])
   .transform((value) => value === 'true' || value === '1');
 
+/**
+ * An optional setting, where blank means absent.
+ *
+ * `.env` files and container orchestrators both supply unset variables as
+ * empty strings rather than omitting them. Without this, `FOO=` reads as the
+ * value `""` and fails a `min()` check that was only ever meant to apply to
+ * a value someone actually set. Wrap every optional secret in this.
+ */
+const optional = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 const port = z.coerce.number().int().min(1).max(65_535);
 
 const postgresUrl = (label: string) =>
@@ -93,7 +104,7 @@ export const envSchema = z
 
     // --- PostgreSQL ---------------------------------------------------------
     DATABASE_URL: postgresUrl('DATABASE_URL'),
-    DATABASE_MIGRATION_URL: postgresUrl('DATABASE_MIGRATION_URL').optional(),
+    DATABASE_MIGRATION_URL: optional(postgresUrl('DATABASE_MIGRATION_URL')),
     DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     DATABASE_SSL: booleanish.default('false'),
 
@@ -112,43 +123,43 @@ export const envSchema = z
     SESSION_COOKIE_NAME: z.string().min(1).default('ic_session'),
     SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1_440).default(60),
     SESSION_ABSOLUTE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
-    SESSION_COOKIE_DOMAIN: z.string().optional(),
+    SESSION_COOKIE_DOMAIN: optional(z.string()),
     SESSION_COOKIE_SECURE: booleanish.default('true'),
 
     // --- Meta ---------------------------------------------------------------
-    META_APP_SECRET: z.string().optional(),
-    META_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
+    META_APP_SECRET: optional(z.string().min(16)),
+    META_WEBHOOK_VERIFY_TOKEN: optional(z.string().min(16)),
     META_GRAPH_API_VERSION: z
       .string()
       .regex(/^v\d+\.\d+$/)
       .default('v23.0'),
 
     // --- Telegram -----------------------------------------------------------
-    TELEGRAM_BOT_TOKEN: z.string().optional(),
-    TELEGRAM_WEBHOOK_SECRET: z.string().min(32).optional(),
+    TELEGRAM_BOT_TOKEN: optional(z.string().min(16)),
+    TELEGRAM_WEBHOOK_SECRET: optional(z.string().min(32)),
 
     // --- Razorpay -----------------------------------------------------------
-    RAZORPAY_KEY_ID: z.string().optional(),
-    RAZORPAY_KEY_SECRET: z.string().optional(),
-    RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+    RAZORPAY_KEY_ID: optional(z.string()),
+    RAZORPAY_KEY_SECRET: optional(z.string()),
+    RAZORPAY_WEBHOOK_SECRET: optional(z.string().min(16)),
 
     // --- AI providers -------------------------------------------------------
-    GOOGLE_AI_API_KEY: z.string().optional(),
-    ANTHROPIC_API_KEY: z.string().optional(),
-    SARVAM_API_KEY: z.string().optional(),
+    GOOGLE_AI_API_KEY: optional(z.string()),
+    ANTHROPIC_API_KEY: optional(z.string()),
+    SARVAM_API_KEY: optional(z.string()),
     AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(15_000),
 
     // --- Object storage -----------------------------------------------------
-    S3_ENDPOINT: z.string().url().optional(),
+    S3_ENDPOINT: optional(z.string().url()),
     S3_REGION: z.string().default('ap-south-1'),
-    S3_BUCKET: z.string().optional(),
-    S3_ACCESS_KEY_ID: z.string().optional(),
-    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    S3_BUCKET: optional(z.string()),
+    S3_ACCESS_KEY_ID: optional(z.string()),
+    S3_SECRET_ACCESS_KEY: optional(z.string()),
     S3_FORCE_PATH_STYLE: booleanish.default('false'),
 
     // --- Observability ------------------------------------------------------
-    SENTRY_DSN: z.string().url().optional().or(z.literal('')),
-    OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional().or(z.literal('')),
+    SENTRY_DSN: optional(z.string().url()),
+    OTEL_EXPORTER_OTLP_ENDPOINT: optional(z.string().url()),
     OTEL_SERVICE_NAME: z.string().default('influcon-api'),
   })
   // --- Production hardening -------------------------------------------------

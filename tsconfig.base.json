@@ -9,6 +9,9 @@
     "declarationMap": true,
     "sourceMap": true,
     "incremental": true,
+    // Keep the build cache inside outDir so a clean (deleteOutDir) drops it too;
+    // a stale cache beside a deleted dist makes tsc skip emitting real output.
+    "tsBuildInfoFile": "${configDir}/dist/.tsbuildinfo",
     "composite": false,
     "removeComments": false,
     "esModuleInterop": true,

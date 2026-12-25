@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "build": "nest build",
-    "dev": "nest start --watch",
-    "start": "node dist/main.js",
+    "dev": "cross-env NODE_OPTIONS=--env-file-if-exists=../../.env nest start --watch",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --passWithNoTests",
     "test:watch": "jest --watch",
@@ -45,6 +45,7 @@
     "@types/node": "^22.10.2",
     "@types/pg": "^8.23.1",
     "jest": "^29.7.0",
+    "pino-pretty": "^13.2.0",
     "ts-jest": "^29.2.5",
     "typescript": "^5.7.2"
   },

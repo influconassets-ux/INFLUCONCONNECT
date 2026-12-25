@@ -4,7 +4,16 @@ import { after, before, describe, it } from 'node:test';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
 
-import { createDatabase, createPool, withSystem, withTenant, type Database } from './client.ts';
+// Imported from the compiled output rather than from source: this is an
+// integration test, and the artifact consumers load is the one worth
+// exercising. `pnpm test` builds first.
+import {
+  createDatabase,
+  createPool,
+  withSystem,
+  withTenant,
+  type Database,
+} from '../dist/client.js';
 
 /**
  * Cross-workspace isolation tests.
@@ -46,7 +55,9 @@ describeIfDb('tenant isolation (row-level security)', () => {
       max: 1,
     });
 
-    const suffix = Date.now().toString(36);
+    // Digits only: phone numbers are constrained to E.164, so a base-36
+    // suffix would be rejected by the CHECK constraint.
+    const suffix = String(Date.now()).slice(-10);
     const { rows: workspaces } = await admin.query<{ id: string }>(
       `INSERT INTO workspace (name, slug, status)
        VALUES ('Isolation A', $1, 'active'), ('Isolation B', $2, 'active')
@@ -68,7 +79,7 @@ describeIfDb('tenant isolation (row-level security)', () => {
       `INSERT INTO contact (workspace_id, phone, name)
        VALUES ($1, $2, 'Contact B')
        RETURNING id`,
-      [workspaceB, `+9199${suffix.slice(-8).padStart(8, '0')}`],
+      [workspaceB, `+91${suffix}`],
     );
     contactB = contacts[0]!.id;
 

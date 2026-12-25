@@ -76,6 +76,19 @@ export default tseslint.config(
   {
     files: ['**/*.mjs', '**/*.js', '**/*.test.ts'],
     extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      // Config files run in Node, so `process` and friends are legitimate.
+      // Without the TypeScript program, the base `no-undef` rule has no other
+      // way to know that.
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        __dirname: 'readonly',
+        module: 'writable',
+        require: 'readonly',
+      },
+    },
   },
 
   // Tests may be looser: fixtures legitimately use loose types.

@@ -38,33 +38,18 @@ async function bootstrap(): Promise<void> {
   });
 
   /**
-   * Keep the raw body for webhook routes.
+   * Keep the raw body of every request.
    *
    * Provider signatures are computed over the exact bytes sent. Verifying
    * against a re-serialised object fails on whitespace and key order, and
-   * that failure is usually "fixed" by weakening the check. So the original
-   * buffer is preserved here, and only for the routes that need it.
+   * that failure is usually "fixed" by weakening the check. Nest's own
+   * rawBody support is used rather than a hand-rolled content-type parser,
+   * because the Fastify adapter registers its own parser at init and the two
+   * collide. The 1 MiB body limit above bounds what this can buffer.
    */
-  adapter
-    .getInstance()
-    .addContentTypeParser(
-      'application/json',
-      { parseAs: 'buffer' },
-      (request, body: Buffer, done) => {
-        if (request.url.startsWith('/webhooks/')) {
-          (request as { rawBody?: Buffer }).rawBody = body;
-        }
-        try {
-          done(null, body.length === 0 ? {} : JSON.parse(body.toString('utf8')));
-        } catch {
-          // Never surface the parser's own message: it can echo payload bytes.
-          done(new SyntaxError('Malformed JSON body'), undefined);
-        }
-      },
-    );
-
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true,
+    rawBody: true,
   });
 
   app.useLogger(app.get(Logger));
