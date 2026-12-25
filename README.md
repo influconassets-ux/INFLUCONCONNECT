@@ -46,7 +46,8 @@ apps/
   dashboard/    Next.js operator UI
 packages/
   config/       Validated environment contract
-  shared/       RBAC matrix, error taxonomy, tenant context
+  shared/       RBAC matrix, error taxonomy, tenant context, service window
+  providers/    WhatsApp Cloud API client and payload parsing
   db/           Drizzle schema, SQL migrations, RLS policies
 infra/          docker-compose, Postgres bootstrap
 docs/           PRD, System Design, Scope of Work, work tracker
@@ -87,6 +88,35 @@ Three independent layers guard each request, weakest first:
 | Row-level security | Does this row belong to their workspace? | [0001_foundation.sql](packages/db/migrations/0001_foundation.sql) |
 
 A bug in any one layer is contained by the others.
+
+---
+
+## Channels (work package 1.2)
+
+WhatsApp arrives through Meta's official Cloud API and the website widget
+through a public endpoint of our own. Both land in the same conversation.
+
+**The 24-hour rule (CH-01).** Meta allows free-form replies only within 24
+hours of the customer's last message; after that, only an approved template.
+The rule is decided in one pure, tested place
+([service-window.ts](packages/shared/src/service-window.ts)) **and** enforced
+by a database trigger, so no code path — a queue retry ten minutes later
+included — can send free text outside the window.
+
+**Saved once (1.2.1).** Meta's delivery is at-least-once. Every write on the
+inbound path is idempotent at the database through a unique constraint, not
+by checking first and writing after, which races itself under redelivery.
+
+**The widget (CH-02).** One line on the customer's site:
+
+```html
+<script src=https://api.example.com/widget/embed/pk_your_key.js defer></script>
+```
+
+The site key is public and authorises nothing. The control is an exact-match
+origin allowlist, checked on every request and again against the origin
+recorded when the session was opened, so a stolen token cannot be replayed
+from another page.
 
 ---
 

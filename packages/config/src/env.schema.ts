@@ -134,6 +134,18 @@ export const envSchema = z
       .regex(/^v\d+\.\d+$/)
       .default('v23.0'),
 
+    // --- Website chat widget (CH-02) ----------------------------------------
+    /**
+     * How long a visitor's widget session lasts. Short by design: the token
+     * is held in a browser on a site we do not control, so its blast radius
+     * is bounded by time as well as by the origin allowlist.
+     */
+    WIDGET_SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1_440).default(120),
+    /** Messages one widget session may send per hour, before it is throttled. */
+    WIDGET_MESSAGES_PER_HOUR: z.coerce.number().int().min(1).max(1_000).default(60),
+    /** New sessions one address may open per hour. Blunt, and effective. */
+    WIDGET_SESSIONS_PER_HOUR_PER_IP: z.coerce.number().int().min(1).max(500).default(20),
+
     // --- Telegram -----------------------------------------------------------
     TELEGRAM_BOT_TOKEN: optional(z.string().min(16)),
     TELEGRAM_WEBHOOK_SECRET: optional(z.string().min(32)),

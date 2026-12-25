@@ -28,6 +28,7 @@ export const PERMISSIONS = [
   'booking:write',
   'knowledge:write',
   'agent:configure',
+  'channel:manage',
   'campaign:start',
   'refund:approve',
   'staff:manage',
@@ -61,6 +62,7 @@ const MATRIX: Record<Role, Partial<Record<Permission, Grant>>> = {
     'booking:write': true,
     'knowledge:write': true,
     'agent:configure': true,
+    'channel:manage': true,
     'campaign:start': true,
     'refund:approve': true,
     'staff:manage': true,
@@ -76,6 +78,10 @@ const MATRIX: Record<Role, Partial<Record<Permission, Grant>>> = {
     'conversation:read': 'support-grant',
     'knowledge:write': 'support-grant',
     'agent:configure': 'support-grant',
+    // Reconnecting a dropped channel is the commonest support task. It
+    // touches credentials, never message content, and still needs the
+    // owner's live grant.
+    'channel:manage': 'support-grant',
     'staff:manage': 'support-grant',
     'audit:read': 'support-grant',
   },

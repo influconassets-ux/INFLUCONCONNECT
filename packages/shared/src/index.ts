@@ -32,3 +32,25 @@ export {
   type SystemContext,
   type ExecutionContext,
 } from './tenant.js';
+
+export {
+  serviceWindow,
+  canSend,
+  SERVICE_WINDOW_MS,
+  SERVICE_WINDOW_WARNING_MS,
+  type SendKind,
+  type ServiceWindowInput,
+  type ServiceWindowState,
+  type SendPermission,
+} from './service-window.js';
+
+export { checkOrigin, normaliseOrigin, type OriginCheck } from './origin.js';
+
+export {
+  sealEnvelope,
+  openEnvelope,
+  envelopeKeyId,
+  ENVELOPE_VERSION,
+  ENVELOPE_KEY_BYTES,
+  type EncryptionAad,
+} from './envelope.js';

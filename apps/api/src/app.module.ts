@@ -10,10 +10,17 @@ import { SessionContextInterceptor } from './common/session-context.interceptor'
 import { AuthModule } from './modules/auth/auth.module';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { PermissionsGuard } from './modules/auth/permissions.guard';
+import { ChannelsModule } from './modules/channels/channels.module';
 import { ConfigModule } from './modules/config/config.module';
 import { CryptoModule } from './modules/crypto/crypto.module';
 import { DatabaseModule } from './modules/database/database.module';
 import { HealthModule } from './modules/health/health.module';
+import { MessagingModule } from './modules/messaging/messaging.module';
+import { QueueModule } from './modules/queue/queue.module';
+import { RateLimitModule } from './modules/rate-limit/rate-limit.module';
+import { RedisModule } from './modules/redis/redis.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
+import { WidgetModule } from './modules/widget/widget.module';
 
 /**
  * Root module.
@@ -35,6 +42,13 @@ import { HealthModule } from './modules/health/health.module';
     DatabaseModule,
     AuthModule,
     HealthModule,
+    RedisModule,
+    RateLimitModule,
+    QueueModule,
+    ChannelsModule,
+    MessagingModule,
+    WebhooksModule,
+    WidgetModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

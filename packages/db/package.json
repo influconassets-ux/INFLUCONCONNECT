@@ -20,7 +20,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "migrate": "node dist/migrate.js",
+    "migrate": "node --env-file-if-exists=../../.env dist/migrate.js",
     "seed": "node --experimental-strip-types src/seed.ts",
     "test": "pnpm build && node --env-file-if-exists=../../.env --test --experimental-strip-types \"src/**/*.test.ts\""
   },

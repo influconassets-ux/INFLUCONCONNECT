@@ -101,7 +101,7 @@ jobs:
           DATABASE_MIGRATION_URL: postgresql://influcon_migrator:ci_password@localhost:5432/influcon
         run: pnpm db:migrate
 
-      - name: Cross-workspace access tests must all fail, as intended
+      - name: Isolation and messaging rules (RLS, 24-hour window, idempotency)
         env:
           DATABASE_URL: postgresql://influcon_app:ci_password@localhost:5432/influcon
           DATABASE_MIGRATION_URL: postgresql://influcon_migrator:ci_password@localhost:5432/influcon

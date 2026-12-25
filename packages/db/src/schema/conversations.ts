@@ -6,6 +6,7 @@ import {
   integer,
   numeric,
   pgTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -24,6 +25,8 @@ import {
   knowledgeStatus,
   messageDirection,
   messageKind,
+  templateCategory,
+  templateStatus,
 } from './enums.js';
 
 /** pgvector column. Width must match the embedding model in use. */
@@ -133,6 +136,18 @@ export const channel = pgTable(
     credentialsEnc: text('credentials_enc'),
     credentialsKeyId: text('credentials_key_id'),
     status: channelStatus('status').notNull().default('disconnected'),
+    /** WhatsApp Business Account id; null for every other channel kind. */
+    wabaId: text('waba_id'),
+    /** Public site key for the widget snippet. Authorises nothing on its own. */
+    widgetPublicKey: text('widget_public_key'),
+    /** Exact origins allowed to open a widget session. No wildcards. */
+    allowedOrigins: text('allowed_origins')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    lastInboundAt: timestamp('last_inbound_at', { withTimezone: true }),
+    lastOutboundAt: timestamp('last_outbound_at', { withTimezone: true }),
+    failureStreak: integer('failure_streak').notNull().default(0),
     lastError: text('last_error'),
     lastHealthyAt: timestamp('last_healthy_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
@@ -140,7 +155,43 @@ export const channel = pgTable(
   },
   (table) => [
     uniqueIndex('channel_account_globally_unique').on(table.kind, table.externalAccountId),
+    uniqueIndex('channel_widget_public_key_unique').on(table.widgetPublicKey),
     index('channel_workspace_idx').on(table.workspaceId, table.kind, table.status),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// message_template — Meta-approved templates.
+//
+// Outside the 24-hour service window these are the only thing that may be
+// sent, so `status` is load-bearing: the send path accepts 'approved' and
+// nothing else.
+// ---------------------------------------------------------------------------
+export const messageTemplate = pgTable(
+  'message_template',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channel.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    language: text('language').notNull(),
+    category: templateCategory('category').notNull(),
+    status: templateStatus('status').notNull().default('draft'),
+    variableCount: smallint('variable_count').notNull().default(0),
+    body: text('body').notNull(),
+    externalId: text('external_id'),
+    rejectionNote: text('rejection_note'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+  },
+  (table) => [
+    uniqueIndex('message_template_unique').on(table.channelId, table.name, table.language),
+    index('message_template_lookup_idx').on(table.workspaceId, table.channelId, table.status),
   ],
 );
 
@@ -158,6 +209,8 @@ export const contact = pgTable(
     /** HMAC(phone, pepper) — a blind index for equality lookups. */
     phoneIndex: bytea('phone_index'),
     email: citext('email'),
+    /** Opaque reference for an anonymous website visitor (no phone, no email). */
+    webRef: text('web_ref'),
     name: text('name'),
     language: text('language').notNull().default('en'),
     tags: text('tags')
@@ -242,19 +295,69 @@ export const message = pgTable(
     modelUsed: text('model_used'),
     approvedBy: uuid('approved_by').references(() => appUser.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
+    templateId: uuid('template_id').references(() => messageTemplate.id, {
+      onDelete: 'restrict',
+    }),
+    /** Caller-supplied key. Unique per workspace, so a retry sends once. */
+    idempotencyKey: text('idempotency_key'),
+    sendAttempts: integer('send_attempts').notNull().default(0),
     deliveryStatus: deliveryStatus('delivery_status').notNull().default('pending'),
     deliveryError: text('delivery_error'),
+    failureCode: text('failure_code'),
     sentAt: timestamp('sent_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
   },
   (table) => [
     uniqueIndex('message_external_unique').on(table.workspaceId, table.externalId),
+    uniqueIndex('message_idempotency_unique').on(table.workspaceId, table.idempotencyKey),
     index('message_conversation_idx').on(table.conversationId, table.createdAt),
     index('message_workspace_time_idx').on(table.workspaceId, table.createdAt),
   ],
 );
 
+// ---------------------------------------------------------------------------
+// widget_session — an anonymous website visitor.
+//
+// The widget endpoint is public, so this record deliberately holds no raw
+// visitor identifiers: the bearer token, the address and the user agent are
+// all stored as keyed digests.
+// ---------------------------------------------------------------------------
+export const widgetSession = pgTable(
+  'widget_session',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channel.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
+    conversationId: uuid('conversation_id').references(() => conversation.id, {
+      onDelete: 'set null',
+    }),
+    tokenHash: bytea('token_hash').notNull(),
+    origin: text('origin').notNull(),
+    ipHash: bytea('ip_hash'),
+    userAgentHash: bytea('user_agent_hash'),
+    messageCount: integer('message_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().default(now),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('widget_session_token_unique').on(table.tokenHash),
+    index('widget_session_channel_idx').on(table.workspaceId, table.channelId, table.expiresAt),
+  ],
+);
+
 export type Agent = typeof agent.$inferSelect;
+export type MessageTemplate = typeof messageTemplate.$inferSelect;
+export type WidgetSession = typeof widgetSession.$inferSelect;
 export type KnowledgeSource = typeof knowledgeSource.$inferSelect;
 export type KnowledgeChunk = typeof knowledgeChunk.$inferSelect;
 export type Channel = typeof channel.$inferSelect;

@@ -5,20 +5,24 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch",
-    "start": "node dist/main.js",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@influcon/config": "workspace:*",
     "@influcon/db": "workspace:*",
+    "@influcon/providers": "workspace:*",
     "@influcon/shared": "workspace:*",
     "bullmq": "^5.34.5",
+    "drizzle-orm": "^0.38.4",
     "ioredis": "^5.4.2",
+    "pg": "^8.23.1",
     "pino": "^9.6.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/pg": "^8.23.1",
     "typescript": "^5.7.2"
   }
 }

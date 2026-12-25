@@ -1,36 +1,147 @@
+import { Worker } from 'bullmq';
+import IORedis from 'ioredis';
+import pino from 'pino';
+
 import { loadEnv } from '@influcon/config';
+import { configureTypeParsers, createPool } from '@influcon/db';
+
+import { backoffForAttempt, QUEUE, WORKER_OPTIONS } from './queues.js';
+import { createOutboundProcessor } from './processors/outbound.processor.js';
+import { createInboundProcessor } from './processors/inbound.processor.js';
 
 /**
  * Worker entry point.
  *
- * Runs the background processors described in System Design section 2:
- * message routing, AI replies, outbound sending, scheduled sweeps and
- * Work Manager.
- *
- * It is a separate process from the API on purpose. A slow AI provider or a
- * burst of follow-ups must not consume the request threads that staff and
+ * A separate process from the API on purpose: a slow AI provider or a burst
+ * of follow-ups must not consume the request threads that staff and
  * customers are waiting on, and the two scale independently.
  *
- * The processors themselves land with their features in phase 1; this file
- * establishes the process, its configuration contract and its shutdown
- * behaviour.
+ * Shutdown is the part worth reading. On SIGTERM the workers stop accepting
+ * jobs and are given time to finish the one in flight, so a reply is never
+ * half-sent — the alternative is a message that reached Meta but was never
+ * recorded as sent, which the next deploy would then send again.
  */
+
+const SHUTDOWN_GRACE_MS = 20_000;
+
 async function bootstrap(): Promise<void> {
   const env = loadEnv();
+  const logger = pino({
+    level: env.LOG_LEVEL,
+    // The same redaction list as the API: a worker log is no safer a place
+    // for a token than a request log.
+    redact: {
+      paths: ['accessToken', '*.accessToken', 'credentialsEnc', '*.credentialsEnc', 'token'],
+      censor: '[redacted]',
+    },
+  });
 
-  console.warn(`[worker] starting in ${env.NODE_ENV}`);
+  configureTypeParsers();
 
+  const pool = createPool({
+    connectionString: env.DATABASE_URL,
+    max: env.DATABASE_POOL_MAX,
+    ssl: env.DATABASE_SSL,
+    applicationName: 'influcon-worker',
+  });
+
+  // Refuse to run with a role that can see past row-level security, for the
+  // same reason the API does: otherwise every isolation policy is decorative
+  // and nothing would notice.
+  const { rows } = await pool.query<{ role: string; rolsuper: boolean; rolbypassrls: boolean }>(
+    'SELECT current_user AS role, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user',
+  );
+  const role = rows[0];
+  if (!role || role.rolsuper || role.rolbypassrls) {
+    throw new Error('Refusing to start: the worker must use the unprivileged influcon_app role');
+  }
+
+  const keys = encryptionKeys(env.ENCRYPTION_KEY_ACTIVE_ID);
+
+  const connection = new IORedis(env.REDIS_URL, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: true,
+    ...(env.REDIS_TLS ? { tls: {} } : {}),
+  });
+  connection.on('error', (error: Error) => logger.error({ err: error }, 'Redis error'));
+
+  const settings = {
+    backoffStrategy: (attemptsMade: number) => backoffForAttempt(attemptsMade),
+  };
+
+  const workers = [
+    new Worker(QUEUE.OUTBOUND, createOutboundProcessor({ pool, keys, logger }), {
+      ...WORKER_OPTIONS,
+      connection,
+      settings,
+    }),
+    new Worker(QUEUE.INBOUND, createInboundProcessor({ pool, logger }), {
+      ...WORKER_OPTIONS,
+      connection,
+      settings,
+    }),
+  ];
+
+  for (const worker of workers) {
+    worker.on('failed', (job, error) => {
+      logger.error({ queue: worker.name, job: job?.id, err: error }, 'Job failed');
+    });
+    worker.on('error', (error) => {
+      logger.error({ queue: worker.name, err: error }, 'Worker error');
+    });
+  }
+
+  logger.info(
+    { role: role.role, queues: workers.map((w) => w.name) },
+    `worker started in ${env.NODE_ENV}`,
+  );
+
+  let shuttingDown = false;
   const shutdown = (signal: string): void => {
-    console.warn(`[worker] ${signal} received, draining`);
-    // Processors close here: BullMQ workers are given time to finish the
-    // job in flight, so a reply is never half-sent.
-    process.exit(0);
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info({ signal }, 'draining');
+
+    // A hard cap, so a wedged job cannot keep a pod alive past the
+    // orchestrator's own patience and get SIGKILLed mid-write anyway.
+    const timer = setTimeout(() => {
+      logger.warn('drain timed out; exiting');
+      process.exit(1);
+    }, SHUTDOWN_GRACE_MS);
+    timer.unref();
+
+    void (async () => {
+      await Promise.all(workers.map((worker) => worker.close()));
+      await connection.quit().catch(() => connection.disconnect());
+      await pool.end();
+      logger.info('drained');
+      process.exit(0);
+    })();
   };
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
+}
 
-  await Promise.resolve();
+/**
+ * The encryption key ring, read from ENCRYPTION_KEY_<ID> variables.
+ *
+ * Same scheme as the API, so rotation is one operation for both processes.
+ */
+function encryptionKeys(activeKeyId: string): ReadonlyMap<string, Buffer> {
+  const keys = new Map<string, Buffer>();
+
+  for (const [name, value] of Object.entries(process.env)) {
+    const match = /^ENCRYPTION_KEY_([A-Z0-9_]+)$/.exec(name);
+    const id = match?.[1];
+    if (!id || id === 'ACTIVE_ID' || !value) continue;
+    keys.set(id.toLowerCase(), Buffer.from(value, 'base64'));
+  }
+
+  if (!keys.has(activeKeyId)) {
+    throw new Error(`Active encryption key "${activeKeyId}" is not configured`);
+  }
+  return keys;
 }
 
 bootstrap().catch((error: unknown) => {

@@ -116,3 +116,17 @@ export const handoverReason = pgEnum('handover_reason', [
   'model_unavailable',
   'staff_initiated',
 ]);
+
+export const templateStatus = pgEnum('template_status', [
+  'draft',
+  'pending',
+  'approved',
+  'rejected',
+  'disabled',
+]);
+
+export const templateCategory = pgEnum('template_category', [
+  'utility',
+  'authentication',
+  'marketing',
+]);
