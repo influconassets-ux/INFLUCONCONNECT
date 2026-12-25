@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { after, before, describe, it } from 'node:test';
 
+import { dbError } from './db-error.ts';
+
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
 
@@ -212,7 +214,7 @@ describeIfDb('knowledge and agent rules (work package 1.4)', () => {
          VALUES ($1, $2, 'pdf', 'Bad scan', 'rejected')`,
         [workspaceA, agentA],
       ),
-      /knowledge_source_failure_shape/,
+      dbError(/knowledge_source_failure_shape/),
     );
   });
 
@@ -229,13 +231,13 @@ describeIfDb('knowledge and agent rules (work package 1.4)', () => {
       admin.query(`UPDATE agent_qa_run SET state = 'complete', finished_at = now() WHERE id = $1`, [
         runId,
       ]),
-      /qa_run_verdict_shape/,
+      dbError(/qa_run_verdict_shape/),
     );
 
     // Still running, so it cannot carry a finish time either.
     await assert.rejects(
       admin.query(`UPDATE agent_qa_run SET finished_at = now() WHERE id = $1`, [runId]),
-      /qa_run_finish_shape/,
+      dbError(/qa_run_finish_shape/),
     );
   });
 
@@ -258,7 +260,7 @@ describeIfDb('knowledge and agent rules (work package 1.4)', () => {
          VALUES ($1, $2, 1, 'Asked twice by mistake')`,
         [workspaceA, runId],
       ),
-      /qa_item_unique_per_run/,
+      dbError(/qa_item_unique_per_run/),
     );
   });
 
@@ -274,7 +276,7 @@ describeIfDb('knowledge and agent rules (work package 1.4)', () => {
          VALUES ($1, $2, 1, 'Judged with no record of when', 'good')`,
         [workspaceA, rows[0]!.id],
       ),
-      /qa_item_judgement_shape/,
+      dbError(/qa_item_judgement_shape/),
     );
   });
 

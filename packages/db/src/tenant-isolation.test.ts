@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { after, before, describe, it } from 'node:test';
 
+import { dbError } from './db-error.ts';
+
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
 
@@ -145,7 +147,7 @@ describeIfDb('tenant isolation (row-level security)', () => {
                   VALUES (${workspaceB}, '+919000000001', 'Smuggled')`,
             ),
         ),
-      /row-level security|new row violates/i,
+      dbError(/row-level security|new row violates/i),
       'the WITH CHECK clause must reject a cross-workspace insert',
     );
   });
@@ -165,7 +167,7 @@ describeIfDb('tenant isolation (row-level security)', () => {
           (tx) =>
             tx.execute(sql`UPDATE contact SET workspace_id = ${workspaceA} WHERE id = ${contactB}`),
         ),
-      /row-level security|new row violates/i,
+      dbError(/row-level security|new row violates/i),
       'a row must not be re-parented into another workspace',
     );
   });
@@ -212,7 +214,7 @@ describeIfDb('tenant isolation (row-level security)', () => {
           },
           (tx) => tx.execute(sql`DELETE FROM audit_log WHERE action = 'test.append'`),
         ),
-      /append-only|permission denied/i,
+      dbError(/append-only|permission denied/i),
       'audit rows must not be deletable by the application',
     );
   });

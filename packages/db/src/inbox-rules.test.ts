@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { after, before, describe, it } from 'node:test';
 
+import { dbError } from './db-error.ts';
+
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
 
@@ -131,7 +133,7 @@ describeIfDb('team inbox rules (work package 1.3)', () => {
           VALUES (${workspaceA}, ${conversationId}, 'outbound', 'ai_reply', 'Hello!')
         `),
       ),
-      /held by a staff member/,
+      dbError(/held by a staff member/),
       'the AI must not be able to speak over a human',
     );
   });
@@ -203,7 +205,7 @@ describeIfDb('team inbox rules (work package 1.3)', () => {
            WHERE id = ${conversationId}
         `),
       ),
-      /conversation_takeover_shape/,
+      dbError(/conversation_takeover_shape/),
       'a held conversation must name its holder',
     );
   });
@@ -223,7 +225,7 @@ describeIfDb('team inbox rules (work package 1.3)', () => {
       // Two constraints forbid this: the one added with the inbox, and
       // conversation_takeover_disables_ai from the original schema. Either
       // refusal is the right outcome.
-      /takeover/,
+      dbError(/takeover/),
     );
   });
 
@@ -246,7 +248,7 @@ describeIfDb('team inbox rules (work package 1.3)', () => {
           VALUES (${workspaceA}, ${conversationId}, 'A second opinion')
         `),
       ),
-      /draft_pending_per_conversation/,
+      dbError(/draft_pending_per_conversation/),
       'two drafts would let a staff member send both answers',
     );
   });
@@ -285,7 +287,7 @@ describeIfDb('team inbox rules (work package 1.3)', () => {
           VALUES (${workspaceA}, ${conversationId}, 'Sent, allegedly', 'approved', now())
         `),
       ),
-      /draft_sent_shape/,
+      dbError(/draft_sent_shape/),
       'an approved draft must point at the message, or the transcript and the draft disagree',
     );
   });
@@ -307,7 +309,7 @@ describeIfDb('team inbox rules (work package 1.3)', () => {
            WHERE conversation_id = ${conversationA}
         `),
       ),
-      /append-only/,
+      dbError(/append-only/),
       'a note rewritten after the fact is worthless as a record',
     );
   });
@@ -374,7 +376,7 @@ describeIfDb('team inbox rules (work package 1.3)', () => {
           WHERE id = $1`,
         [workspaceA],
       ),
-      /workspace_inbox_settings_shape/,
+      dbError(/workspace_inbox_settings_shape/),
       'returning before anyone has been told would hand the chat back silently',
     );
   });
@@ -389,7 +391,7 @@ describeIfDb('team inbox rules (work package 1.3)', () => {
           WHERE id = $1`,
         [workspaceA],
       ),
-      /workspace_inbox_settings_shape/,
+      dbError(/workspace_inbox_settings_shape/),
     );
   });
 });

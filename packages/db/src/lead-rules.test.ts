@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { after, before, describe, it } from 'node:test';
 
+import { dbError } from './db-error.ts';
+
 import pg from 'pg';
 
 import { createPool } from '../dist/client.js';
@@ -224,7 +226,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
 
     await assert.rejects(
       admin.query(`UPDATE lead SET stage = 'lost' WHERE id = $1`, [id]),
-      /lead_lost_has_reason/,
+      dbError(/lead_lost_has_reason/),
     );
 
     await admin.query('DELETE FROM lead WHERE id = $1', [id]);
@@ -239,7 +241,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
 
     await assert.rejects(
       admin.query(`UPDATE lead SET lost_reason = 'left over' WHERE id = $1`, [id]),
-      /lead_lost_has_reason/,
+      dbError(/lead_lost_has_reason/),
     );
 
     await admin.query('DELETE FROM lead WHERE id = $1', [id]);
@@ -268,7 +270,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
     // take" is only an answer if nobody can revise it afterwards.
     await assert.rejects(
       admin.query(`UPDATE lead_stage_change SET to_stage = 'booked' WHERE lead_id = $1`, [id]),
-      /append-only/,
+      dbError(/append-only/),
     );
 
     // And the application cannot remove it. This is a privilege, not a
@@ -281,7 +283,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
       await client.query(`SELECT set_config('app.workspace_id', $1, true)`, [workspaceA]);
       await assert.rejects(
         client.query(`DELETE FROM lead_stage_change WHERE lead_id = $1`, [id]),
-        /permission denied/i,
+        dbError(/permission denied/i),
       );
       await client.query('ROLLBACK');
     } finally {
@@ -308,7 +310,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
          VALUES ($1, $2, 'new', 'new')`,
         [workspaceA, id],
       ),
-      /lead_stage_change_moves/,
+      dbError(/lead_stage_change_moves/),
     );
 
     await admin.query('DELETE FROM lead WHERE id = $1', [id]);
@@ -322,7 +324,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
 
     await assert.rejects(
       admin.query(`UPDATE lead SET score = 'hot' WHERE id = $1`, [id]),
-      /lead_score_has_reason/,
+      dbError(/lead_score_has_reason/),
     );
 
     await admin.query('DELETE FROM lead WHERE id = $1', [id]);
@@ -336,7 +338,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
       admin.query(`UPDATE lead SET score = 'hot', score_reason = 'asked to book' WHERE id = $1`, [
         id,
       ]),
-      /lead_score_shape/,
+      dbError(/lead_score_shape/),
     );
 
     await admin.query('DELETE FROM lead WHERE id = $1', [id]);
@@ -384,7 +386,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
       admin.query(`UPDATE lead SET signals = '{"kind":"asked_to_book"}'::jsonb WHERE id = $1`, [
         id,
       ]),
-      /lead_signals_is_array/,
+      dbError(/lead_signals_is_array/),
     );
 
     await admin.query('DELETE FROM lead WHERE id = $1', [id]);
@@ -457,7 +459,7 @@ describeIfDb('lead rules (work package 1.5)', () => {
           `INSERT INTO lead (workspace_id, contact_id, need) VALUES ($1, $2, 'planted')`,
           [workspaceB, contactB],
         ),
-        /row-level security|violates/i,
+        dbError(/row-level security|violates/i),
       );
       await client.query('ROLLBACK');
     } finally {
