@@ -6,6 +6,7 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   pgTable,
   smallint,
   text,
@@ -62,10 +63,49 @@ export const lead = pgTable(
     need: text('need'),
     source: text('source'),
     assignedTo: uuid('assigned_to').references(() => appUser.id, { onDelete: 'set null' }),
+    // 0014. The evidence behind score_reason: see LeadSignal in @influcon/shared.
+    signals: jsonb('signals')
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    scoreWeight: integer('score_weight'),
+    scoredAt: timestamp('scored_at', { withTimezone: true }),
+    lostReason: text('lost_reason'),
+    stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }).notNull().default(now),
+    capturedBy: uuid('captured_by').references(() => appUser.id, { onDelete: 'set null' }),
+    capturedAutomatically: boolean('captured_automatically').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
   },
-  (table) => [index('lead_pipeline_idx').on(table.workspaceId, table.stage, table.updatedAt)],
+  (table) => [
+    index('lead_pipeline_idx').on(table.workspaceId, table.stage, table.updatedAt),
+    index('lead_board_idx').on(table.workspaceId, table.stage, table.score, table.updatedAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// lead_stage_change (0014) — append-only. A trigger refuses UPDATE and
+// DELETE, and the app role is granted neither, so this is insert and read.
+// ---------------------------------------------------------------------------
+export const leadStageChange = pgTable(
+  'lead_stage_change',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => lead.id, { onDelete: 'cascade' }),
+    fromStage: leadStage('from_stage'),
+    toStage: leadStage('to_stage').notNull(),
+    movedBy: uuid('moved_by').references(() => appUser.id, { onDelete: 'set null' }),
+    reason: text('reason'),
+    movedAt: timestamp('moved_at', { withTimezone: true }).notNull().default(now),
+  },
+  (table) => [
+    index('lead_stage_change_lead_idx').on(table.leadId, table.movedAt),
+    index('lead_stage_change_reporting_idx').on(table.workspaceId, table.toStage, table.movedAt),
+  ],
 );
 
 // ---------------------------------------------------------------------------
@@ -256,6 +296,7 @@ export const unansweredQuestion = pgTable(
 );
 
 export type Lead = typeof lead.$inferSelect;
+export type LeadStageChange = typeof leadStageChange.$inferSelect;
 export type Service = typeof service.$inferSelect;
 export type StaffAvailability = typeof staffAvailability.$inferSelect;
 export type Booking = typeof booking.$inferSelect;

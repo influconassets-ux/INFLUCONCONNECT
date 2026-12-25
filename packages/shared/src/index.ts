@@ -95,3 +95,24 @@ export {
   tidyText,
   type Chunk,
 } from './knowledge.js';
+
+export {
+  HOT_THRESHOLD,
+  LEAD_SCORES,
+  LEAD_STAGES,
+  LEAD_THRESHOLD,
+  STALE_DAYS,
+  TERMINAL_STAGES,
+  WARM_THRESHOLD,
+  readIntent,
+  reviewStageMove,
+  scoreLead,
+  type IntentReading,
+  type LeadScore,
+  type LeadSignal,
+  type LeadSignalKind,
+  type LeadStage,
+  type ScoreInput,
+  type ScoredLead,
+  type StageMove,
+} from './lead.js';
