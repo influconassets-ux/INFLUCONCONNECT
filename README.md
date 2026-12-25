@@ -55,7 +55,8 @@ docs/           PRD, System Design, Scope of Work, work tracker
 
 Numbering follows the Scope of Work: `1.4.5` means phase 1, package 4, task 5.
 Commits and branches reference it, so every change traces to a task and a PRD
-requirement.
+requirement. The order the packages are built in is in
+[BUILD-ORDER.md](docs/BUILD-ORDER.md).
 
 ---
 
@@ -143,14 +144,18 @@ from another page.
 
 ## Status
 
-Phase 1, package 1.1 (platform base) is in place: environment contract,
-multi-tenant schema with enforced RLS, migration runner, crypto services,
-sessions and guards, webhook signature verification, error boundary, redacted
-logging, health endpoints, local infrastructure and CI.
+**Done.** 1.1 platform base: environment contract, multi-tenant schema with
+enforced RLS, migration runner, crypto services, sessions and guards, webhook
+signature verification, error boundary, redacted logging, health endpoints,
+local infrastructure and CI. 1.2 WhatsApp and website chat: Cloud API ingest,
+send with delivery status, the 24-hour rule, the widget and channel setup.
 
-Still to build, in Scope of Work order: 1.2 WhatsApp and website chat,
-1.3 team inbox, 1.4 knowledge and AI agent, 1.5 leads, 1.6 booking and
-payments, 1.7 follow-ups, 1.8 reports and admin panel, 1.9 release 1 testing.
+**Next.** 1.3 team inbox.
+
+Build order is set by [BUILD-ORDER.md](docs/BUILD-ORDER.md), not by the Scope
+of Work timeline. Chat and support first (1.3 to 1.9, then the pilot), then
+leads, campaigns and calls (3.5, 4.1, 4.2), then Work Manager last (3.1 to
+3.3). Package numbers are unchanged.
 
 ---
 
