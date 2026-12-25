@@ -1,0 +1,22 @@
+# Normalise line endings.
+#
+# Without this, a Windows checkout rewrites every file to CRLF and the whole
+# team sees phantom whole-file diffs. Text is stored LF in the repository and
+# checked out LF everywhere, which also keeps shell scripts and SQL run inside
+# Linux containers working.
+* text=auto eol=lf
+
+# Binary: never touched.
+*.pdf   binary
+*.pptx  binary
+*.xlsx  binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+
+# Generated: collapse in diffs and exclude from language statistics.
+pnpm-lock.yaml -diff linguist-generated
