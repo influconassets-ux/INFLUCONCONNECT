@@ -1,0 +1,91 @@
+name: influcon-connect
+
+# Local development infrastructure.
+#
+# This mirrors the production topology closely enough to catch the problems
+# that only appear with real services: row-level security against a real
+# unprivileged role, pgvector, Redis eviction behaviour, S3 path-style URLs.
+#
+# It is NOT a production deployment. Passwords here are fixed and public by
+# design; nothing in this file should ever run outside a developer machine.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: influcon-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: influcon
+      POSTGRES_USER: influcon_migrator
+      POSTGRES_PASSWORD: influcon_dev_password
+      # Stronger than the default md5, and what we use in production.
+      POSTGRES_INITDB_ARGS: '--auth-host=scram-sha-256 --auth-local=scram-sha-256'
+    command:
+      - postgres
+      # Log slow queries locally so N+1s surface before the pilot does.
+      - -c
+      - log_min_duration_statement=250
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=256MB
+    ports:
+      # Bound to loopback only: never expose a database on 0.0.0.0, even
+      # locally. A laptop on a café network is a public host.
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U influcon_migrator -d influcon']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: influcon-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      # BullMQ jobs must never be evicted: a dropped job is a customer
+      # message that is never answered. Fail the write instead.
+      - --maxmemory-policy
+      - noeviction
+      - --maxmemory
+      - 512mb
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: influcon-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: influcon_dev
+      MINIO_ROOT_PASSWORD: influcon_dev_password
+    ports:
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

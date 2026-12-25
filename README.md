@@ -1,0 +1,137 @@
+# InfluCon Connect
+
+Multi-tenant AI customer assistant and Work Manager, built to
+[PRD v1.4](docs/), [System Design v1.0](docs/) and [Scope of Work v1.0](docs/).
+
+One platform, many client businesses. The AI replies on WhatsApp and website
+chat from approved content, records leads, holds appointment slots, confirms
+payments and follows up — with staff able to take over at any moment.
+
+---
+
+## Quick start
+
+```bash
+# 1. Infrastructure (Postgres + pgvector, Redis, MinIO)
+pnpm infra:up
+
+# 2. Configuration
+cp .env.example .env
+node -e "console.log('ENCRYPTION_KEY_K1=' + require('crypto').randomBytes(32).toString('base64'))"
+node -e "console.log('HASH_PEPPER=' + require('crypto').randomBytes(32).toString('base64'))"
+# paste both into .env
+
+# 3. Build, migrate, run
+pnpm build
+pnpm db:migrate
+pnpm dev:api        # http://localhost:4000/health
+```
+
+Verify the security foundation:
+
+```bash
+pnpm test              # unit tests, including the RBAC matrix
+pnpm test:security     # guards, crypto, webhook signatures
+pnpm --filter @influcon/db test   # cross-tenant isolation, against real Postgres
+```
+
+---
+
+## Layout
+
+```
+apps/
+  api/          NestJS: HTTP API, webhook gateway, realtime
+  worker/       BullMQ processors: routing, AI, outbound, schedules
+  dashboard/    Next.js operator UI
+packages/
+  config/       Validated environment contract
+  shared/       RBAC matrix, error taxonomy, tenant context
+  db/           Drizzle schema, SQL migrations, RLS policies
+infra/          docker-compose, Postgres bootstrap
+docs/           PRD, System Design, Scope of Work, work tracker
+```
+
+Numbering follows the Scope of Work: `1.4.5` means phase 1, package 4, task 5.
+Commits and branches reference it, so every change traces to a task and a PRD
+requirement.
+
+---
+
+## How tenant isolation works
+
+This is the part worth understanding before changing anything.
+
+**The database is the authority, not the application.** Every workspace-scoped
+table has row-level security enabled _and forced_, with a policy comparing
+`workspace_id` to a transaction-local session variable. The API connects as
+`influcon_app`, a role with no `BYPASSRLS` and no DDL rights. If the variable
+is unset, policies evaluate false and queries return nothing.
+
+Consequences worth stating plainly:
+
+- Forgetting `WHERE workspace_id = ...` in a query is an **empty result set**,
+  not a data leak.
+- `DatabaseService` refuses to boot if it is connected as a superuser or any
+  role that can bypass RLS — a misconfigured connection string fails loudly at
+  startup rather than silently disabling every policy.
+- Feature code cannot obtain a raw connection. It calls `tenant()` or, rarely
+  and visibly, `system(reason)`.
+
+Three independent layers guard each request, weakest first:
+
+| Layer              | Question it answers                      | Where                                                             |
+| ------------------ | ---------------------------------------- | ----------------------------------------------------------------- |
+| `PermissionsGuard` | May this role do this at all?            | [rbac.ts](packages/shared/src/rbac.ts)                            |
+| Service layer      | Is this specific record theirs?          | feature modules                                                   |
+| Row-level security | Does this row belong to their workspace? | [0001_foundation.sql](packages/db/migrations/0001_foundation.sql) |
+
+A bug in any one layer is contained by the others.
+
+---
+
+## Security decisions, and why
+
+| Decision                                        | Reasoning                                                                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Opaque server-side sessions, not JWTs           | The product needs instant revocation — staff removal, grant expiry, takeover. A stateless token valid until expiry cannot deliver it. |
+| Session tokens stored as HMAC, not plaintext    | A leaked database backup yields no usable sessions.                                                                                   |
+| Argon2id at 64 MiB, 3 iterations                | Above the OWASP baseline; multiplies offline cracking cost.                                                                           |
+| AES-256-GCM with AAD binding                    | Ciphertext is bound to its purpose and row, so a token cannot be moved between tenants and decrypted.                                 |
+| Key id travels with ciphertext                  | Rotation is additive; old data stays readable while re-wrap runs.                                                                     |
+| Signatures verified over the **raw** body       | Re-serialising JSON breaks signatures, and that break usually gets "fixed" by disabling the check.                                    |
+| `timingSafeEqual` everywhere, strict hex decode | `Buffer.from('zz','hex')` silently yields empty bytes, which would compare equal.                                                     |
+| Webhook idempotency in the database             | At-least-once delivery is safe: a replayed payment notice confirms once.                                                              |
+| No double booking via `EXCLUDE USING gist`      | Holds under any concurrency without application locking, and even if a bug skips the service layer.                                   |
+| Money as `bigint` minor units                   | Never a float. The driver returns it as a string so precision survives.                                                               |
+| Generic 404 for forbidden records               | Returning 403 would confirm what exists in another workspace.                                                                         |
+| Errors split public / log messages              | Unmapped errors become a flat 500 with a correlation id — nothing unreviewed reaches a client.                                        |
+| Default-deny guards, global                     | Exposing a route takes an explicit `@Public()`, visible in review.                                                                    |
+| Postinstall scripts blocked by default          | A transitive postinstall is arbitrary code execution at build time.                                                                   |
+
+---
+
+## Status
+
+Phase 1, package 1.1 (platform base) is in place: environment contract,
+multi-tenant schema with enforced RLS, migration runner, crypto services,
+sessions and guards, webhook signature verification, error boundary, redacted
+logging, health endpoints, local infrastructure and CI.
+
+Still to build, in Scope of Work order: 1.2 WhatsApp and website chat,
+1.3 team inbox, 1.4 knowledge and AI agent, 1.5 leads, 1.6 booking and
+payments, 1.7 follow-ups, 1.8 reports and admin panel, 1.9 release 1 testing.
+
+---
+
+## Conventions
+
+- Every workspace-scoped table carries `workspace_id`, `created_at`,
+  `updated_at`, and is registered with `app_enable_tenant_rls()`.
+- SQL migrations are the source of truth for DDL; Drizzle mirrors them for
+  type-safe queries. Applied migrations are immutable — add a new one.
+- `audit_log` and `message` are append-only, enforced by trigger and by
+  revoked privileges.
+- Secrets never enter logs. The redaction list is in
+  [logger.config.ts](apps/api/src/common/logger.config.ts); extend it when you
+  add a sensitive field.

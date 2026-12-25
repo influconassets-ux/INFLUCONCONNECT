@@ -1,0 +1,134 @@
+name: CI
+
+# Scope of Work task 1.1.2, accepted when "failed tests block a release".
+#
+# Every job here is required. The tenant-isolation job in particular is the
+# automated form of the PRD launch checklist line "Cross-business access tests
+# all fail, as intended" — it runs on every pull request, not once before
+# launch.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# A second push to the same branch cancels the first; main is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# Least privilege by default. A job that needs more asks for it explicitly.
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  static-analysis:
+    name: Lint, format and types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+
+  tenant-isolation:
+    name: Tenant isolation (RLS)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: influcon
+          POSTGRES_USER: influcon_migrator
+          POSTGRES_PASSWORD: ci_password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U influcon_migrator -d influcon"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Create the unprivileged application role
+        # The isolation tests are meaningless against a superuser connection,
+        # so CI creates the same restricted role production uses.
+        env:
+          PGPASSWORD: ci_password
+        run: |
+          psql -h localhost -U influcon_migrator -d influcon -v ON_ERROR_STOP=1 <<'SQL'
+            CREATE ROLE influcon_app LOGIN PASSWORD 'ci_password'
+              NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE;
+            GRANT CONNECT ON DATABASE influcon TO influcon_app;
+            REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+            GRANT USAGE ON SCHEMA public TO influcon_app;
+          SQL
+
+      - name: Run migrations
+        env:
+          DATABASE_MIGRATION_URL: postgresql://influcon_migrator:ci_password@localhost:5432/influcon
+        run: pnpm db:migrate
+
+      - name: Cross-workspace access tests must all fail, as intended
+        env:
+          DATABASE_URL: postgresql://influcon_app:ci_password@localhost:5432/influcon
+          DATABASE_MIGRATION_URL: postgresql://influcon_migrator:ci_password@localhost:5432/influcon
+        run: pnpm --filter @influcon/db test
+
+  security-checks:
+    name: Security checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Guard, crypto and signature tests
+        run: pnpm test:security
+
+      - name: Known vulnerabilities in dependencies
+        # Fails the build on a high or critical advisory. Moderate findings
+        # are reported but do not block, so the gate stays actionable.
+        run: pnpm audit --audit-level high
+
+      - name: Committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

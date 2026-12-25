@@ -1,0 +1,200 @@
+import { z } from 'zod';
+
+/**
+ * Environment contract for every InfluCon Connect service.
+ *
+ * Design rules this file enforces:
+ *  1. The process refuses to start on a malformed or missing value. A service
+ *     that boots with half a configuration is a service that fails in
+ *     production at the worst moment.
+ *  2. Production tightens the rules. Settings that are merely inconvenient in
+ *     development (insecure cookies, disabled TLS, placeholder keys) are hard
+ *     errors once NODE_ENV is `production`.
+ *  3. No secret is ever printed. Validation errors name the offending variable
+ *     and the reason, never the value.
+ */
+
+const BASE64_32_BYTES = /^[A-Za-z0-9+/]{42,}={0,2}$/;
+
+/** A 32-byte key, supplied base64-encoded. Rejects the template placeholders. */
+const secretKey = (label: string) =>
+  z
+    .string()
+    .min(1, `${label} is required`)
+    .refine((value) => !value.startsWith('REPLACE_ME'), {
+      message: `${label} still holds the .env.example placeholder — generate a real key`,
+    })
+    .refine((value) => BASE64_32_BYTES.test(value), {
+      message: `${label} must be at least 32 bytes of base64`,
+    })
+    .refine((value) => Buffer.from(value, 'base64').length >= 32, {
+      message: `${label} must decode to at least 32 bytes`,
+    });
+
+const booleanish = z
+  .enum(['true', 'false', '1', '0'])
+  .transform((value) => value === 'true' || value === '1');
+
+const port = z.coerce.number().int().min(1).max(65_535);
+
+const postgresUrl = (label: string) =>
+  z
+    .string()
+    .url(`${label} must be a valid URL`)
+    .refine((value) => value.startsWith('postgresql://') || value.startsWith('postgres://'), {
+      message: `${label} must be a postgresql:// connection string`,
+    });
+
+/**
+ * CORS origins are parsed from a comma-separated list into exact origins.
+ * A wildcard is rejected outright: the API serves credentialed, cookie-bearing
+ * requests, and `*` with credentials is both forbidden by the browser and a
+ * standing invitation to cross-site attacks.
+ */
+const corsOrigins = z
+  .string()
+  .min(1, 'CORS_ALLOWED_ORIGINS is required')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0),
+  )
+  .refine((origins) => origins.length > 0, {
+    message: 'CORS_ALLOWED_ORIGINS must list at least one origin',
+  })
+  .refine((origins) => !origins.includes('*'), {
+    message: 'CORS_ALLOWED_ORIGINS must not contain "*" — list exact origins',
+  })
+  .refine(
+    (origins) =>
+      origins.every((origin) => {
+        try {
+          const url = new URL(origin);
+          // An origin is scheme + host + port. A path means a misconfiguration.
+          return url.origin === origin;
+        } catch {
+          return false;
+        }
+      }),
+    { message: 'Every CORS origin must be a bare origin, e.g. https://app.example.com' },
+  );
+
+export const envSchema = z
+  .object({
+    // --- Runtime ------------------------------------------------------------
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    API_PORT: port.default(4000),
+    CORS_ALLOWED_ORIGINS: corsOrigins,
+    API_PUBLIC_URL: z.string().url(),
+    DASHBOARD_PUBLIC_URL: z.string().url(),
+    TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+
+    // --- PostgreSQL ---------------------------------------------------------
+    DATABASE_URL: postgresUrl('DATABASE_URL'),
+    DATABASE_MIGRATION_URL: postgresUrl('DATABASE_MIGRATION_URL').optional(),
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+    DATABASE_SSL: booleanish.default('false'),
+
+    // --- Redis --------------------------------------------------------------
+    REDIS_URL: z.string().url(),
+    REDIS_TLS: booleanish.default('false'),
+
+    // --- Cryptography -------------------------------------------------------
+    ENCRYPTION_KEY_ACTIVE_ID: z
+      .string()
+      .regex(/^[a-z0-9_]{1,16}$/, 'ENCRYPTION_KEY_ACTIVE_ID must be lowercase alphanumeric'),
+    ENCRYPTION_KEY_K1: secretKey('ENCRYPTION_KEY_K1'),
+    HASH_PEPPER: secretKey('HASH_PEPPER'),
+
+    // --- Sessions -----------------------------------------------------------
+    SESSION_COOKIE_NAME: z.string().min(1).default('ic_session'),
+    SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1_440).default(60),
+    SESSION_ABSOLUTE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
+    SESSION_COOKIE_DOMAIN: z.string().optional(),
+    SESSION_COOKIE_SECURE: booleanish.default('true'),
+
+    // --- Meta ---------------------------------------------------------------
+    META_APP_SECRET: z.string().optional(),
+    META_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
+    META_GRAPH_API_VERSION: z
+      .string()
+      .regex(/^v\d+\.\d+$/)
+      .default('v23.0'),
+
+    // --- Telegram -----------------------------------------------------------
+    TELEGRAM_BOT_TOKEN: z.string().optional(),
+    TELEGRAM_WEBHOOK_SECRET: z.string().min(32).optional(),
+
+    // --- Razorpay -----------------------------------------------------------
+    RAZORPAY_KEY_ID: z.string().optional(),
+    RAZORPAY_KEY_SECRET: z.string().optional(),
+    RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+
+    // --- AI providers -------------------------------------------------------
+    GOOGLE_AI_API_KEY: z.string().optional(),
+    ANTHROPIC_API_KEY: z.string().optional(),
+    SARVAM_API_KEY: z.string().optional(),
+    AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(15_000),
+
+    // --- Object storage -----------------------------------------------------
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_REGION: z.string().default('ap-south-1'),
+    S3_BUCKET: z.string().optional(),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    S3_FORCE_PATH_STYLE: booleanish.default('false'),
+
+    // --- Observability ------------------------------------------------------
+    SENTRY_DSN: z.string().url().optional().or(z.literal('')),
+    OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional().or(z.literal('')),
+    OTEL_SERVICE_NAME: z.string().default('influcon-api'),
+  })
+  // --- Production hardening -------------------------------------------------
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+
+    const require = (field: keyof typeof env, reason: string) => {
+      if (!env[field]) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: `${String(field)} is required in production: ${reason}`,
+        });
+      }
+    };
+
+    if (!env.SESSION_COOKIE_SECURE) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SESSION_COOKIE_SECURE'],
+        message: 'Session cookies must be Secure in production',
+      });
+    }
+
+    if (!env.DATABASE_SSL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['DATABASE_SSL'],
+        message: 'Database connections must use TLS in production',
+      });
+    }
+
+    for (const origin of env.CORS_ALLOWED_ORIGINS) {
+      if (!origin.startsWith('https://')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CORS_ALLOWED_ORIGINS'],
+          message: `Production origins must use https, got "${origin}"`,
+        });
+      }
+    }
+
+    require('META_APP_SECRET', 'webhook signatures cannot be verified without it');
+    require('META_WEBHOOK_VERIFY_TOKEN', 'Meta webhook registration requires it');
+    require('RAZORPAY_WEBHOOK_SECRET', 'payment notices must be signature-checked');
+    require('SENTRY_DSN', 'production errors must be reported');
+  });
+
+export type Env = z.infer<typeof envSchema>;
