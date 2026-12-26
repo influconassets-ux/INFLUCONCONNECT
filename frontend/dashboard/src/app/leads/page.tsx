@@ -162,6 +162,15 @@ export default function LeadsPage() {
         <span className="masthead__where" aria-current="page">
           Leads
         </span>
+        <button
+          type="button"
+          className="linkish masthead__where"
+          onClick={() => {
+            router.push('/channels');
+          }}
+        >
+          Channels
+        </button>
         <span className="masthead__spacer" />
         {me ? <span className="masthead__who">{me.name}</span> : null}
         <button type="button" className="linkish masthead__who" onClick={() => void signOut()}>

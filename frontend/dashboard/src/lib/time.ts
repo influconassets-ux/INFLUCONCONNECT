@@ -85,6 +85,8 @@ export function channelName(kind: string): string {
       return 'WhatsApp';
     case 'web_widget':
       return 'Website chat';
+    case 'telegram':
+      return 'Telegram';
     case 'instagram':
       return 'Instagram';
     case 'email':

@@ -287,3 +287,28 @@ export interface StageChange {
   reason: string | null;
   movedAt: string;
 }
+
+// --- Channels (work package 1.2) --------------------------------------------
+
+/**
+ * A way in, as the setup screen is allowed to see it.
+ *
+ * There is no token here and no route that returns one. Once a channel's
+ * credentials are set they can be replaced, never read back, so this view is
+ * the whole of what the dashboard ever knows about them.
+ */
+export interface Channel {
+  id: string;
+  kind: string;
+  displayName: string | null;
+  externalAccountId: string;
+  status: string;
+  widgetPublicKey: string | null;
+  allowedOrigins: string[];
+  hasCredentials: boolean;
+  lastInboundAt: string | null;
+  lastOutboundAt: string | null;
+  lastHealthyAt: string | null;
+  failureStreak: number;
+  lastError: string | null;
+}

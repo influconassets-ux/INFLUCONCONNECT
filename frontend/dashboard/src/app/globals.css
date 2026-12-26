@@ -1458,3 +1458,67 @@ select {
     display: none;
   }
 }
+
+/* ===========================================================================
+   Channels — the register of ways in
+
+   The same ruled line as everywhere else. The only addition the setup screen
+   needs is the margin rule on a channel that has stopped working, because a
+   dead channel is the one thing on this page that is urgent, and the owner
+   usually arrives already suspecting it.
+   =========================================================================== */
+
+.row--attention {
+  border-left: 3px solid var(--signal);
+  padding-left: var(--gap-2);
+  margin-left: calc(var(--gap-2) * -1 - 3px);
+}
+
+/* Provider error text, and the form's own objections. Set in the signal ink
+   rather than in a box: it is a sentence to read, not a state to scan. */
+.row__fault {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--signal);
+  font-size: var(--step--1);
+  max-width: 34rem;
+}
+
+.row__more {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: var(--step--1);
+}
+
+/* The one line that goes on the customer's website. Selectable, wrapping,
+   and deliberately plain — it is going to be copied into another system. */
+.snippet {
+  margin: var(--gap-1) 0 0;
+  padding: var(--gap-2);
+  background: var(--sheet-sunk);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  font-size: var(--step--1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* BotFather's four steps. Numbered because they genuinely are a sequence
+   and must be done in order — not as decoration. */
+.steps {
+  margin: 0 0 var(--gap-3);
+  padding-left: 1.3rem;
+  max-width: 34rem;
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+.steps li + li {
+  margin-top: 0.3rem;
+}
+
+.steps strong {
+  color: var(--ink);
+  font-weight: 600;
+}
