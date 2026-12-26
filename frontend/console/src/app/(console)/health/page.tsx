@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, ApiError, type PlatformHealth } from '../../../lib/api';
+import { api, ApiError, type PlatformHealth } from '@influcon/web/api';
 
 /**
  * Is anything wrong right now (permission `platform:health`).

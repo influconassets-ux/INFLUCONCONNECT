@@ -1,0 +1,528 @@
+/* ===========================================================================
+   InfluCon Connect — the design system
+
+   Shared by every app that shows this product's face: the customer's
+   dashboard and InfluCon's console. It holds the tokens, the reset, and the
+   devices both use — the shell, the masthead, the ruled row, the button,
+   the field, the status word, the sign-in sheet.
+
+   What it deliberately does not hold is anything one screen invented. The
+   inbox's queue, the pipeline's columns and the console's gauges each live
+   with the app that draws them, so a change to one cannot quietly reach the
+   other.
+
+   The register, not the dashboard. Ruled lines rather than cards, a red
+   margin rule for what needs attention, blue for the assistant's own voice,
+   and system typefaces throughout — the content security policy forbids
+   loading fonts from anywhere else, and Devanagari has to render.
+   =========================================================================== */
+
+/*
+ * The register.
+ *
+ * This inbox is used standing up, between other work — at a salon counter,
+ * a clinic desk, a gym reception — by someone who glances at it, answers,
+ * and puts it down. It is not a chat app and it is not a desk tool, so it
+ * is not built like one.
+ *
+ * It is built like the appointment register that already sits on that
+ * counter: ruled lines instead of cards, a red margin rule down the side
+ * for what needs attention, and two pens — ink for people, blue for the
+ * assistant. Nothing here is decoration. Colour says who is speaking; the
+ * margin says how long someone has waited; a rule separates entries.
+ *
+ * System typefaces, deliberately. The content security policy forbids
+ * loading fonts from anywhere else, and the product has to set Hindi and
+ * Hinglish as readily as English — so a stack that lands on a real
+ * Devanagari face on every platform is worth more here than a fashionable
+ * one that falls back to tofu.
+ */
+
+:root {
+  /* --- The register ------------------------------------------------------ */
+  --paper: #e7ebe6; /* the desk the sheet lies on */
+  --sheet: #fbfcfa; /* the working surface */
+  --sheet-sunk: #f2f5f1; /* a recessed area: compose box, panels */
+
+  --ink: #1b2a23; /* people write in ink */
+  --ink-2: #5e6e66; /* secondary text */
+  --ink-3: #8b9790; /* timestamps, counts */
+
+  --rule: #d2dacf; /* ruled lines: the main structural device */
+  --rule-strong: #b4c0b8;
+
+  --signal: #bf3b22; /* the margin rule: waiting, overdue, closing */
+  --signal-sunk: #f7e7e2;
+  --assist: #2f4e8f; /* the assistant's blue pen */
+  --assist-sunk: #e7ecf6;
+
+  /* --- Scale -------------------------------------------------------------- */
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.0625rem;
+  --step-2: 1.375rem;
+  --step-3: 1.875rem;
+
+  --gap-1: 0.375rem;
+  --gap-2: 0.75rem;
+  --gap-3: 1.25rem;
+  --gap-4: 2rem;
+
+  /* A stack that reaches a real Devanagari face on each platform. */
+  --face:
+    ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Nirmala UI', 'Kohinoor Devanagari',
+    'Noto Sans Devanagari', 'Noto Sans', Arial, sans-serif;
+
+  --queue-width: 21rem;
+  --aside-width: 17rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--face);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  /* Durations and counts line up in a column; they are read, not scanned. */
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* Focus must be obvious: this is used quickly, often by keyboard. */
+
+:focus-visible {
+  outline: 2px solid var(--assist);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ===========================================================================
+   Shell
+   =========================================================================== */
+
+.shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.masthead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-3);
+  padding: 0.75rem var(--gap-3);
+  background: var(--ink);
+  color: var(--sheet);
+}
+
+.masthead__name {
+  font-size: var(--step-0);
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.masthead__where {
+  color: #a8b8ae;
+  font-size: var(--step--1);
+}
+
+.masthead__spacer {
+  flex: 1;
+}
+
+.masthead__who {
+  color: #cdd8d1;
+  font-size: var(--step--1);
+}
+
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: var(--queue-width) minmax(0, 1fr) var(--aside-width);
+  min-height: 0;
+}
+
+/* ===========================================================================
+   Buttons
+   =========================================================================== */
+
+.act {
+  border: 1px solid var(--rule-strong);
+  background: var(--sheet);
+  color: var(--ink);
+  border-radius: 3px;
+  padding: 0.35rem 0.8rem;
+  font-size: var(--step--1);
+  font-weight: 540;
+  cursor: pointer;
+}
+
+.act:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+
+.act:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.act--strong {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--sheet);
+}
+
+.act--strong:hover:not(:disabled) {
+  background: #263a30;
+}
+
+.act--onband {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.45);
+  color: inherit;
+}
+
+.act--onband:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.8);
+}
+
+.act--assist {
+  background: var(--assist);
+  border-color: var(--assist);
+  color: #fff;
+}
+
+.act--quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--ink-2);
+}
+
+.act--quiet:hover:not(:disabled) {
+  background: var(--sheet-sunk);
+  color: var(--ink);
+}
+
+/* ===========================================================================
+   Problems
+   =========================================================================== */
+
+.problem {
+  margin: 0;
+  padding: 0.5rem var(--gap-3);
+  background: var(--signal-sunk);
+  border-left: 3px solid var(--signal);
+  color: var(--ink);
+  font-size: var(--step--1);
+}
+
+/* ===========================================================================
+   Signing in
+   =========================================================================== */
+
+.gate {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--gap-3);
+}
+
+.gate__sheet {
+  width: min(24rem, 100%);
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-top: 4px solid var(--ink);
+  padding: var(--gap-4);
+}
+
+.gate__title {
+  margin: 0 0 0.25rem;
+  font-size: var(--step-2);
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+
+.gate__blurb {
+  margin: 0 0 var(--gap-3);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.field + .field {
+  margin-top: var(--gap-2);
+}
+
+.field label {
+  display: block;
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  margin-bottom: 0.2rem;
+}
+
+.field input {
+  width: 100%;
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  padding: 0.5rem var(--gap-2);
+}
+
+.gate__act {
+  width: 100%;
+  margin-top: var(--gap-3);
+  padding: 0.55rem;
+}
+
+@media (max-width: 68rem) {
+  :root {
+    --queue-width: 18rem;
+  }
+
+  .columns {
+    grid-template-columns: var(--queue-width) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 48rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ===========================================================================
+   The assistant's own screen (work package 1.4)
+ 
+   One ruled column rather than the inbox's three. The inbox is read standing
+   up between customers; this is read sitting down, once, while deciding
+   whether a machine may speak for the business. So it reads top to bottom
+   and it is allowed to be long.
+   =========================================================================== */
+
+.workbench {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--gap-4) var(--gap-3) 6rem;
+}
+
+.workbench__inner {
+  /* Under 80 characters at this size: these are paragraphs, not labels. */
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+.workbench__lede {
+  margin: 0 0 var(--gap-4);
+  color: var(--ink-2);
+  max-width: 34rem;
+}
+
+/* --- A ruled list of things, the same device as the inbox queue --------- */
+
+.rows {
+  border-top: 1px solid var(--rule);
+}
+
+.row {
+  display: flex;
+  gap: var(--gap-2);
+  align-items: baseline;
+  padding: var(--gap-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.row__name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.row__meta {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.row__acts {
+  display: flex;
+  gap: var(--gap-1);
+  flex-shrink: 0;
+}
+
+.row--waiting .row__name {
+  font-weight: 600;
+}
+
+/* A status word, set in the ink it belongs to rather than in a pill. */
+
+.state {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+.state--approved {
+  color: var(--assist);
+}
+
+.state--waiting {
+  color: var(--signal);
+}
+
+.state--rejected,
+.state--archived {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+/* --- Settings ----------------------------------------------------------- */
+
+.setting {
+  padding: var(--gap-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.setting__label {
+  display: block;
+  margin-bottom: var(--gap-1);
+  font-weight: 600;
+}
+
+.setting__why {
+  display: block;
+  margin-bottom: var(--gap-1);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.setting input[type='text'],
+.setting input[type='number'],
+.setting select,
+.setting textarea {
+  width: 100%;
+  padding: var(--gap-1) var(--gap-2);
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+}
+
+.setting textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.setting__row {
+  display: flex;
+  gap: var(--gap-2);
+  align-items: center;
+}
+
+.setting__row input[type='number'] {
+  max-width: 7rem;
+}
+
+/* --- Adding content ------------------------------------------------------ */
+
+.adder {
+  padding: var(--gap-2);
+  background: var(--sheet-sunk);
+  border: 1px solid var(--rule);
+}
+
+.adder__tabs {
+  display: flex;
+  gap: var(--gap-1);
+  margin-bottom: var(--gap-2);
+}
+
+@media (max-width: 48rem) {
+  .workbench {
+    padding: var(--gap-3) var(--gap-2) 5rem;
+  }
+
+  .row {
+    flex-wrap: wrap;
+  }
+}
+
+.act--quiet[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+}
+
+/* ===========================================================================
+   Channels — the register of ways in
+
+   The same ruled line as everywhere else. The only addition the setup screen
+   needs is the margin rule on a channel that has stopped working, because a
+   dead channel is the one thing on this page that is urgent, and the owner
+   usually arrives already suspecting it.
+   =========================================================================== */
+
+.row--attention {
+  border-left: 3px solid var(--signal);
+  padding-left: var(--gap-2);
+  margin-left: calc(var(--gap-2) * -1 - 3px);
+}
+
+/* Provider error text, and the form's own objections. Set in the signal ink
+   rather than in a box: it is a sentence to read, not a state to scan. */
+
+.row__fault {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--signal);
+  font-size: var(--step--1);
+  max-width: 34rem;
+}
+
+.row__more {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: var(--step--1);
+}

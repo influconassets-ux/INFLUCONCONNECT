@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import type { AgentSettingsView } from '../lib/api';
+import type { AgentSettingsView } from '@influcon/web/api';
 
 /**
  * How the assistant behaves (tasks 1.4.4, 1.4.5, 1.4.7).

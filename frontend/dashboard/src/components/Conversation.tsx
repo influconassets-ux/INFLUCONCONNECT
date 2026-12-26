@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, Fragment } from 'react';
 
-import type { Conversation, Draft, TranscriptMessage, WindowStatus } from '../lib/api';
+import type { Conversation, Draft, TranscriptMessage, WindowStatus } from '@influcon/web/api';
 import {
   channelName,
   clockTime,
@@ -10,7 +10,7 @@ import {
   displayName,
   handoverWords,
   shortDuration,
-} from '../lib/time';
+} from '@influcon/web/time';
 
 /**
  * One conversation.

@@ -24,7 +24,13 @@ node -e "console.log('HASH_PEPPER=' + require('crypto').randomBytes(32).toString
 # 3. Build, migrate, run
 pnpm build
 pnpm db:migrate
+pnpm db:seed:dev    # a demo salon, and InfluCon's own workspace
+
+# 4. Run, each in its own terminal
 pnpm dev:api        # http://localhost:4000/health
+pnpm dev:worker     # the queues
+pnpm dev:dashboard  # http://localhost:3000  — the business
+pnpm dev:console    # http://localhost:3001  — InfluCon
 ```
 
 Verify the security foundation:
@@ -44,22 +50,48 @@ backend/
   api/          NestJS: HTTP API, webhook gateway, realtime
   worker/       BullMQ processors: routing, AI, outbound, schedules
 frontend/
-  dashboard/    Next.js operator UI
+  dashboard/    The customer's own screens  — inbox, assistant, leads, channels
+  console/      InfluCon's own screens      — customers, support access, health, usage
 packages/       Shared libraries, imported by name as @influcon/*
-  config/       Validated environment contract            (backend only)
+  web/          API client, wording helpers, design tokens      (browser)
   shared/       RBAC matrix, error taxonomy, tenant context, service window
-  providers/    WhatsApp Cloud API client and payload parsing  (backend only)
-  db/           Drizzle schema, SQL migrations, RLS policies   (backend only)
+  config/       Validated environment contract                  (backend only)
+  providers/    WhatsApp, Telegram and model clients            (backend only)
+  db/           Drizzle schema, SQL migrations, RLS policies    (backend only)
 infra/          docker-compose, Postgres bootstrap
 docs/           PRD, System Design, Scope of Work, work tracker
 ```
 
+### Why two front ends
+
+InfluCon sells this; a salon uses it. They are different jobs, so they are
+different apps on different origins — not one app with a permission-gated
+tab. An operator signed into the console has no inbox, and the console's
+navigation offers none; a salon owner who reaches the console is told what
+it is and sent back. The API refuses every `/console/*` route to any role
+but `influcon_admin` regardless of which app asks.
+
+Customers themselves never see either. They arrive through a channel —
+WhatsApp, Telegram, or the chat box on the business's own website — all of
+which the API serves directly.
+
+|                      | Port | Who signs in                  |
+| -------------------- | ---- | ----------------------------- |
+| `frontend/dashboard` | 3000 | The business: owner and staff |
+| `frontend/console`   | 3001 | InfluCon operators            |
+
+Both import `@influcon/web`, which holds the API client, the handful of
+helpers that turn machine values into words a person reads, and
+`base.css` — the tokens and the devices both use. Anything one screen
+invented stays with that app: the inbox's queue and the pipeline's columns
+are in `dashboard.css`, the console's gauges in `console.css`. A change to
+one cannot quietly reach the other.
+
 `backend/` and `frontend/` are split so it is obvious which side a change
-touches. They share exactly one library today — `@influcon/shared`, which
-holds the rules both sides must agree on, such as the RBAC matrix and the
-error taxonomy. The other three are backend-only and marked above; keeping
-them out of the browser bundle is deliberate, since `db/` carries the schema
-and RLS policies and `config/` reads secrets from the environment.
+touches. `config/`, `providers/` and `db/` are backend-only and marked
+above; keeping them out of a browser bundle is deliberate, since `db/`
+carries the schema and RLS policies and `config/` reads secrets from the
+environment.
 
 Numbering follows the Scope of Work: `1.4.5` means phase 1, package 4, task 5.
 Commits and branches reference it, so every change traces to a task and a PRD

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, ApiError, type Channel, type Me } from '../../lib/api';
+import { api, ApiError, type Channel, type Me } from '@influcon/web/api';
 import { Channels } from '../../components/Channels';
 
 /**

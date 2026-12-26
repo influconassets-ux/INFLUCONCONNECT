@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, ApiError, type UsageRow } from '../../../lib/api';
+import { api, ApiError, type UsageRow } from '@influcon/web/api';
 
 /**
  * What each customer used, over a window (requirement IN-04).

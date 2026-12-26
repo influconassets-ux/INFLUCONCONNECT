@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-import type { ProvisionedWorkspace, WorkspaceSummary } from '../../lib/api';
-import { shortSince } from '../../lib/time';
+import type { ProvisionedWorkspace, WorkspaceSummary } from '@influcon/web/api';
+import { shortSince } from '@influcon/web/time';
 
 /**
  * InfluCon's register of customers (requirement IN-04).

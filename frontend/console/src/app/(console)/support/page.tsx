@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, ApiError, type SupportGrant } from '../../../lib/api';
-import { shortSince } from '../../../lib/time';
+import { api, ApiError, type SupportGrant } from '@influcon/web/api';
+import { shortSince } from '@influcon/web/time';
 
 /**
  * Who can see inside whose account.

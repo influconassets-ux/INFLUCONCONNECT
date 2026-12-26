@@ -12,7 +12,7 @@ import {
   type LeadColumn,
   type Me,
   type StageChange,
-} from '../../lib/api';
+} from '@influcon/web/api';
 import { LeadDetail } from '../../components/LeadDetail';
 import { orderColumns, Pipeline } from '../../components/Pipeline';
 

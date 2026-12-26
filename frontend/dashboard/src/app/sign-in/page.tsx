@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-import { api, ApiError } from '../../lib/api';
+import { api, ApiError } from '@influcon/web/api';
 
 /**
  * Signing in.

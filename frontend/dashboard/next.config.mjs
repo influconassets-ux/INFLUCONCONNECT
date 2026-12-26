@@ -56,6 +56,8 @@ const nextConfig = {
   typescript: { ignoreBuildErrors: false },
   eslint: { ignoreDuringBuilds: false },
   output: 'standalone',
+  // The shared package ships TypeScript source, so Next compiles it here.
+  transpilePackages: ['@influcon/web'],
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

@@ -15,7 +15,7 @@ import {
   type Note,
   type TranscriptMessage,
   type WindowStatus,
-} from '../../lib/api';
+} from '@influcon/web/api';
 import { Aside } from '../../components/Aside';
 import { ConversationPane } from '../../components/Conversation';
 import { Queue, type Filter } from '../../components/Queue';

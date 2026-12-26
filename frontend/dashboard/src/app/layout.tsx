@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
-import './globals.css';
+import '@influcon/web/base.css';
+import './dashboard.css';
 
 export const metadata: Metadata = {
   title: 'Inbox — InfluCon Connect',

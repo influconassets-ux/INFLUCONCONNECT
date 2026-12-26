@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, ApiError, type ProvisionedWorkspace, type WorkspaceSummary } from '../../../lib/api';
-import { Customers } from '../../../components/console/Customers';
+import { api, ApiError, type ProvisionedWorkspace, type WorkspaceSummary } from '@influcon/web/api';
+import { Customers } from '../../../components/Customers';
 
 /**
  * The customer register (requirement IN-04).

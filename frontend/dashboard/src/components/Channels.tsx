@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-import type { Channel } from '../lib/api';
-import { channelName, shortSince } from '../lib/time';
+import type { Channel } from '@influcon/web/api';
+import { channelName, shortSince } from '@influcon/web/time';
 
 /**
  * The ways customers reach a business (work package 1.2, CH-01 and CH-02).

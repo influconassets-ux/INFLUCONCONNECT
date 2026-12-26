@@ -1,0 +1,21 @@
+{
+  "name": "@influcon/web",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./api": "./src/api.ts",
+    "./time": "./src/time.ts",
+    "./base.css": "./src/base.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "echo \"covered by the apps that use it\" && exit 0"
+  },
+  "dependencies": {
+    "@influcon/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}

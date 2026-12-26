@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-import type { Conversation, Note } from '../lib/api';
-import { channelName, clockTime, dayLabel, shortSince } from '../lib/time';
+import type { Conversation, Note } from '@influcon/web/api';
+import { channelName, clockTime, dayLabel, shortSince } from '@influcon/web/time';
 
 /**
  * Who this is, and what colleagues have said about them.

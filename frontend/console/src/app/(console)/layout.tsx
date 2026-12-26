@@ -3,31 +3,41 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { api, ApiError, type Me } from '../../lib/api';
+import { api, ApiError, type Me } from '@influcon/web/api';
 
 /**
- * The console's own shell.
+ * The console's shell.
  *
- * This is InfluCon's product, not a customer's, and it is laid out as a
- * separate one: its own masthead, its own navigation, and no link to an
- * inbox, an assistant or a pipeline. An operator signed in here has no
- * inbox of their own, and offering the link would advertise a door that is
- * correctly locked.
+ * InfluCon's product, served from its own origin: there is no inbox here,
+ * no assistant and no pipeline, because an operator has none of those. A
+ * link to one would advertise a door that is correctly locked.
  *
- * The guard lives in the layout rather than in each page so that a new
- * screen added under /console cannot forget it. The real enforcement is on
- * the API, which refuses every one of these routes to any role but
- * influcon_admin — this only decides what is worth drawing.
+ * The guard lives in this shell rather than in each screen, so a screen
+ * added later cannot forget it. The real enforcement is on the API, which
+ * refuses every console route to any role but influcon_admin; this only
+ * decides what is worth drawing. An owner who somehow reaches this app is
+ * told what it is and sent back, rather than shown an empty page.
  */
 
 const SECTIONS = [
-  { href: '/console/customers', label: 'Customers' },
-  { href: '/console/support', label: 'Support access' },
-  { href: '/console/health', label: 'Health' },
-  { href: '/console/usage', label: 'Usage' },
+  { href: '/customers', label: 'Customers' },
+  { href: '/support', label: 'Support access' },
+  { href: '/health', label: 'Health' },
+  { href: '/usage', label: 'Usage' },
 ] as const;
 
-export default function ConsoleLayout({ children }: { children: React.ReactNode }) {
+/**
+ * Where the customer's dashboard lives.
+ *
+ * A different origin, so this is a plain link and not a route push. The
+ * fallback is the local dev port; in any real deployment the variable is
+ * set, because the two apps are on two domains.
+ */
+function dashboardUrl(): string {
+  return process.env.NEXT_PUBLIC_DASHBOARD_URL ?? 'http://localhost:3000';
+}
+
+export default function ConsoleShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -90,15 +100,13 @@ export default function ConsoleLayout({ children }: { children: React.ReactNode 
                 part of your account, and nothing in it would show you anything about your own
                 customers.
               </p>
-              <button
-                type="button"
-                className="act act--strong"
-                onClick={() => {
-                  router.push('/inbox');
-                }}
-              >
-                Back to the inbox
-              </button>
+              <p className="panel__note">
+                Your own dashboard is at{' '}
+                <a className="linkish" href={dashboardUrl()}>
+                  {dashboardUrl()}
+                </a>
+                .
+              </p>
             </section>
           </div>
         </div>

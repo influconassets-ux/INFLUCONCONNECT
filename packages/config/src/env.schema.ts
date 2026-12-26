@@ -100,6 +100,8 @@ export const envSchema = z
     CORS_ALLOWED_ORIGINS: corsOrigins,
     API_PUBLIC_URL: z.string().url(),
     DASHBOARD_PUBLIC_URL: z.string().url(),
+    /** InfluCon's own console: a separate app on a separate origin. */
+    CONSOLE_PUBLIC_URL: optional(z.string().url()),
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
 
     // --- PostgreSQL ---------------------------------------------------------

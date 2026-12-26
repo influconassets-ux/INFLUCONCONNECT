@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-import type { UnansweredQuestion } from '../lib/api';
-import { shortSince } from '../lib/time';
+import type { UnansweredQuestion } from '@influcon/web/api';
+import { shortSince } from '@influcon/web/time';
 
 /**
  * What customers asked and the assistant could not answer (task 1.4.8,
