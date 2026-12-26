@@ -134,7 +134,22 @@ export class LeadsService {
         moved_by: string | null;
         moved_by_name: string | null;
         reason: string | null;
-        moved_at: Date;
+        /**
+         * A string, not a Date, however much the column says otherwise.
+         *
+         * `tx.execute` runs raw SQL and hands back whatever the driver
+         * parsed; the query builder's timestamp handling never sees it. So
+         * this arrives as Postgres's own text, `2026-12-26 16:16:45.7+00`,
+         * which `JSON.stringify` passes through untouched while every other
+         * date in this API is serialised as ISO by `Date.toJSON`.
+         *
+         * That difference reaches the browser. V8 happens to parse the
+         * Postgres spelling, but it is not ISO 8601 and Safari rejects it,
+         * so on an iPhone every timestamp in a lead's history would quietly
+         * render blank — the dashboard's date helpers return '' rather than
+         * showing "Invalid Date". Normalised below instead.
+         */
+        moved_at: string | Date;
       }>(sql`
         SELECT h.from_stage, h.to_stage, h.moved_by, u.name AS moved_by_name,
                h.reason, h.moved_at
@@ -150,7 +165,7 @@ export class LeadsService {
         movedBy: row.moved_by,
         movedByName: row.moved_by_name,
         reason: row.reason,
-        movedAt: row.moved_at,
+        movedAt: row.moved_at instanceof Date ? row.moved_at : new Date(row.moved_at),
       }));
     });
   }

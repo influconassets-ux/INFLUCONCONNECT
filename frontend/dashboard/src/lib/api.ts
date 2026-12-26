@@ -7,6 +7,8 @@
  * business's inbox by changing a value it holds.
  */
 
+import type { LeadScore, LeadSignal, LeadStage } from '@influcon/shared/lead';
+
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 export class ApiError extends Error {
@@ -237,4 +239,51 @@ export interface UnansweredQuestion {
   occurrences: number;
   lastSeenAt: string;
   conversationId: string | null;
+}
+
+// --- The pipeline (work package 1.5) ----------------------------------------
+
+/**
+ * Dates arrive as strings here, not Date objects.
+ *
+ * The API types them as `Date` because that is what the database hands it,
+ * but JSON has no date, so everything that crosses the wire is an ISO
+ * string. Typing them honestly stops a `.getTime()` that would work in a
+ * test against the service and fail in a browser.
+ */
+export interface Lead {
+  id: string;
+  stage: LeadStage;
+  score: LeadScore | null;
+  scoreReason: string | null;
+  scoreWeight: number | null;
+  signals: LeadSignal[];
+  need: string | null;
+  source: string | null;
+  lostReason: string | null;
+  assignedTo: string | null;
+  assignedToName: string | null;
+  contactId: string;
+  contactName: string | null;
+  conversationId: string | null;
+  capturedAutomatically: boolean;
+  stageChangedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LeadColumn {
+  stage: LeadStage;
+  /** Every lead in the stage, which may exceed the cards returned. */
+  total: number;
+  leads: Lead[];
+}
+
+export interface StageChange {
+  fromStage: LeadStage | null;
+  toStage: LeadStage;
+  movedBy: string | null;
+  movedByName: string | null;
+  reason: string | null;
+  movedAt: string;
 }

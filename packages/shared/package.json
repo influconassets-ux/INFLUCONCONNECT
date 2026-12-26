@@ -9,6 +9,11 @@
       "types": "./dist/index.d.ts",
       "require": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./lead": {
+      "types": "./dist/lead.d.ts",
+      "require": "./dist/lead.js",
+      "default": "./dist/lead.js"
     }
   },
   "scripts": {

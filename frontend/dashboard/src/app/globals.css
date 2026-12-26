@@ -1149,3 +1149,312 @@ select {
     flex-wrap: wrap;
   }
 }
+
+/* ===========================================================================
+   The pipeline — the same ruled line, in five columns
+
+   The queue is one column of a register. A pipeline is the same book with
+   the page turned sideways: five columns, and a line that moves across
+   them as the work progresses. Nothing here is a card, and the margin rule
+   keeps the job it has in the queue — it marks what to deal with first.
+   There it measures waiting; here it measures how warm the lead is.
+   =========================================================================== */
+
+.columns--board {
+  grid-template-columns: minmax(0, 1fr) var(--aside-width);
+}
+
+.spread {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(13.5rem, 1fr);
+  overflow-x: auto;
+  min-height: 0;
+  background: var(--sheet);
+}
+
+.spread__note {
+  padding: var(--gap-4) var(--gap-3);
+  color: var(--ink-2);
+  max-width: 30rem;
+  font-size: var(--step--1);
+}
+
+.ledger {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--rule);
+}
+
+.ledger:last-child {
+  border-right: 0;
+}
+
+/*
+ * The heading stays put while the column scrolls, because a column of
+ * names means nothing once you have lost sight of which stage they are in.
+ */
+.ledger__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  margin: 0;
+  padding: 0.7rem var(--gap-2) 0.5rem 1rem;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule-strong);
+  font-size: var(--step--1);
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.ledger__count {
+  color: var(--ink-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ledger__empty,
+.ledger__more {
+  margin: 0;
+  padding: 0.7rem var(--gap-2) 0.7rem 1rem;
+  font-size: var(--step--1);
+  color: var(--ink-3);
+}
+
+.ledger__more {
+  border-top: 1px solid var(--rule);
+}
+
+/* One lead: a ruled line, built like .entry and read the same way. */
+.line {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  padding: 0.7rem var(--gap-2) 0.7rem 1rem;
+  cursor: pointer;
+}
+
+.line:hover {
+  background: var(--sheet-sunk);
+}
+
+.line[aria-current='true'] {
+  background: var(--sheet-sunk);
+}
+
+.line::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: transparent;
+}
+
+/* Hot earns the full signal rule, the same weight as an overdue reply. */
+.line[data-score='hot']::before {
+  background: var(--signal);
+  width: 5px;
+}
+
+.line[data-score='warm']::before {
+  background: var(--rule-strong);
+}
+
+.line__who {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-2);
+}
+
+.line__name {
+  font-size: var(--step-0);
+  font-weight: 560;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.line__when {
+  flex: none;
+  font-size: var(--step--1);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.line__need {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.line__marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.1rem;
+}
+
+.mark[data-score='hot'] {
+  border-color: var(--signal);
+  background: var(--signal-sunk);
+  color: var(--signal);
+}
+
+/* ---- The lead itself ---------------------------------------------------- */
+
+.lead__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  margin-bottom: var(--gap-2);
+}
+
+.lead__score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-2);
+  margin: 0 0 0.4rem;
+  font-size: var(--step-2);
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+
+.lead__score[data-score='hot'] {
+  color: var(--signal);
+}
+
+.lead__weight {
+  font-size: var(--step--1);
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.lead__reason {
+  margin: 0 0 var(--gap-2);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+.signals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.signal {
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--step--1);
+}
+
+.signal__what {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  color: var(--ink);
+}
+
+.signal__weight {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The customer's own words, carried so a score can be checked rather than
+ * believed. Set in the ink people write in, indented like a quotation in
+ * the margin of the book.
+ */
+.signal__quote {
+  display: block;
+  margin-top: 0.15rem;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: var(--gap-2);
+}
+
+.act--quiet[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+}
+
+/* A refusal is not an error: it is the book explaining itself. */
+.lead__refusal {
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  background: var(--sheet);
+  border-left: 3px solid var(--rule-strong);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+.lead__why {
+  margin: 0 0 0.4rem;
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+.note__reason {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--ink-2);
+}
+
+@media (max-width: 68rem) {
+  /*
+   * The inbox hides its aside here because a conversation can be read
+   * without it. The board cannot: the pane is where a lead is moved, and
+   * where the score explains itself. It stays.
+   */
+  .columns--board .aside {
+    display: block;
+  }
+}
+
+@media (max-width: 48rem) {
+  .columns--board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One thing at a time: the board, or the lead you opened. */
+  .columns--board[data-reading='true'] .spread {
+    display: none;
+  }
+
+  .columns--board[data-reading='false'] .aside {
+    display: none;
+  }
+}

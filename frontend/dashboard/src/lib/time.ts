@@ -131,3 +131,63 @@ export function displayName(name: string | null, channelKind: string): string {
   if (name) return name;
   return channelKind === 'web_widget' ? 'Website visitor' : `${channelName(channelKind)} contact`;
 }
+
+/**
+ * What a pipeline stage is called on the board.
+ *
+ * The database calls the last two 'completed' and 'lost'. An owner reading a
+ * column heading is counting work and money, so they read "Done" and "Lost"
+ * — and 'new' becomes "New enquiry", because a column headed "New" next to
+ * four others does not say new what.
+ */
+export function stageName(stage: string): string {
+  switch (stage) {
+    case 'new':
+      return 'New enquiry';
+    case 'interested':
+      return 'Interested';
+    case 'booked':
+      return 'Booked';
+    case 'completed':
+      return 'Done';
+    case 'lost':
+      return 'Lost';
+    default:
+      return stage;
+  }
+}
+
+/**
+ * A scoring signal in the customer's terms, not the rule's name.
+ *
+ * These are shown beside the customer's own words, so they read as a
+ * sentence about what happened: "asked to book" above the line where they
+ * asked. The negative ones are worded plainly too — an owner needs to see
+ * why a lead cooled as readily as why it warmed.
+ */
+export function signalWords(kind: string): string {
+  switch (kind) {
+    case 'asked_to_book':
+      return 'asked to book';
+    case 'asked_the_price':
+      return 'asked the price';
+    case 'gave_a_date':
+      return 'gave a date';
+    case 'asked_to_be_called':
+      return 'asked for a call';
+    case 'named_a_service':
+      return 'named a service';
+    case 'came_back':
+      return 'came back';
+    case 'replied_often':
+      return 'kept replying';
+    case 'went_quiet':
+      return 'went quiet';
+    case 'said_too_expensive':
+      return 'said it was too expensive';
+    case 'just_looking':
+      return 'said they were just looking';
+    default:
+      return kind.replace(/_/g, ' ');
+  }
+}
