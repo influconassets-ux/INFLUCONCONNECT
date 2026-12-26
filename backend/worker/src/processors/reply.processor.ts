@@ -8,8 +8,8 @@ import {
   type RetrievalHit,
 } from '@influcon/db';
 import {
-  AnthropicChatProvider,
   ExtractiveChatProvider,
+  chatProviderFor,
   ModelPool,
   type ChatProvider,
   type CompletionRequest,
@@ -17,6 +17,8 @@ import {
 import {
   decideReply,
   detectLanguage,
+  greetingReply,
+  isGreetingOnly,
   normaliseQuestion,
   type Language,
   type ReplyDecision,
@@ -64,6 +66,7 @@ export interface ReplyDeps {
   readonly pool: pg.Pool;
   readonly logger: Logger;
   readonly anthropicApiKey?: string | undefined;
+  readonly googleAiApiKey?: string | undefined;
   readonly timeoutMs?: number;
   /** Enqueues the send. Injected so the processor can be tested alone. */
   readonly enqueueOutbound?: (data: ReplyJobData) => Promise<void>;
@@ -91,6 +94,8 @@ interface AgentRow {
 
 interface Prepared {
   readonly question: string;
+  /** The business's own name, for a greeting that sounds like them. */
+  readonly businessName: string;
   readonly agent: AgentRow;
   readonly history: { who: 'customer' | 'business'; text: string }[];
 }
@@ -123,8 +128,38 @@ export async function answerQuestion(
   agent: AgentRow,
   pool: ModelPool,
   history: readonly { who: 'customer' | 'business'; text: string }[] = [],
+  businessName = 'us',
 ): Promise<Answer> {
   const language = detectLanguage(question);
+
+  // A hello needs no sources and no model. Answering it from approved
+  // content was never possible -- retrieval finds nothing for "hi" -- so
+  // it used to become a no_source handover, which both looked broken and
+  // switched the assistant off for the rest of the conversation. The text
+  // is fixed and states nothing, so there is nothing to ground and nothing
+  // to get wrong, and skipping the model makes it instant.
+  if (isGreetingOnly(question)) {
+    const text = greetingReply(language, businessName);
+    return {
+      text,
+      confidence: 1,
+      model: 'greeting',
+      language,
+      hits: [],
+      decision:
+        agent.mode === 'auto_send'
+          ? {
+              action: 'send',
+              handoverReason: null,
+              because: 'a greeting, answered with a greeting',
+            }
+          : {
+              action: 'draft',
+              handoverReason: null,
+              because: 'the assistant is set to draft every reply',
+            },
+    };
+  }
 
   const hits = await withTenant(db, ctx, (tx) =>
     retrieveApproved(tx, question, { agentId: agent.id }),
@@ -209,6 +244,7 @@ export function createReplyProcessor(deps: ReplyDeps) {
       prepared.agent,
       pool,
       prepared.history,
+      prepared.businessName,
     );
     const { decision, hits, language } = answer;
 
@@ -281,22 +317,18 @@ export function createReplyProcessor(deps: ReplyDeps) {
  */
 function buildPool(agent: AgentRow, deps: ReplyDeps): ModelPool {
   const timeoutMs = deps.timeoutMs ?? 15_000;
+  const keys = {
+    anthropicApiKey: deps.anthropicApiKey,
+    googleAiApiKey: deps.googleAiApiKey,
+    timeoutMs,
+  };
+
   const providers: ChatProvider[] = [
-    new AnthropicChatProvider({
-      apiKey: deps.anthropicApiKey,
-      model: agent.primaryModel ?? DEFAULT_PRIMARY_MODEL,
-      timeoutMs,
-    }),
+    chatProviderFor(agent.primaryModel ?? DEFAULT_PRIMARY_MODEL, keys),
   ];
 
   if (agent.backupModel) {
-    providers.push(
-      new AnthropicChatProvider({
-        apiKey: deps.anthropicApiKey,
-        model: agent.backupModel,
-        timeoutMs,
-      }),
-    );
+    providers.push(chatProviderFor(agent.backupModel, keys));
   }
 
   providers.push(new ExtractiveChatProvider());
@@ -382,8 +414,14 @@ async function load(
     .orderBy(desc(schema.message.createdAt))
     .limit(8);
 
+  const [workspace] = await tx
+    .select({ name: schema.workspace.name })
+    .from(schema.workspace)
+    .limit(1);
+
   return {
     question,
+    businessName: workspace?.name ?? 'us',
     agent: {
       ...agent,
       confidenceLimit: Number(agent.confidenceLimit),
@@ -509,13 +547,30 @@ async function writeHandover(
       INSERT INTO unanswered_question
              (workspace_id, agent_id, question, normalised, language, reason, conversation_id)
       VALUES (${job.workspaceId}, ${agentId}, ${question.slice(0, 1_000)},
-              ${normaliseQuestion(question)}, ${language}, 'no_source', ${job.conversationId})
+              ${groupingKey(question)}, ${language}, 'no_source', ${job.conversationId})
       ON CONFLICT (workspace_id, normalised) WHERE normalised IS NOT NULL
       DO UPDATE SET occurrences = unanswered_question.occurrences + 1,
                     last_seen_at = now(),
                     conversation_id = EXCLUDED.conversation_id
     `);
   }
+}
+
+/**
+ * The key two unanswered questions are grouped under, or null for a message
+ * that has no question in it.
+ *
+ * normaliseQuestion strips greetings, so a message that is nothing but a
+ * greeting -- "hi", "namaste" -- normalises to the empty string. An empty
+ * string is not a grouping key: it would collapse every bare hello in the
+ * workspace into one row, and the column's check constraint rejects it
+ * outright, which took the whole reply down with it. Null is what the
+ * schema already means by "do not group this one": the partial index and
+ * the ON CONFLICT target both skip nulls.
+ */
+function groupingKey(question: string): string | null {
+  const normalised = normaliseQuestion(question);
+  return normalised.length === 0 ? null : normalised;
 }
 
 /** The id of the message just written, for the outbound job. */

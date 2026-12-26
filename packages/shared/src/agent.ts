@@ -259,11 +259,27 @@ function numbersIn(text: string): string[] {
  * "we open at 9" is not asked to cite a source for the number nine — the
  * opening time is not a price, a discount or a policy.
  */
+/**
+ * List markers, which are numbering and not figures.
+ *
+ * A model asked for three keratin prices writes them as "1. Short hair
+ * ... 2. Shoulder length ...". The prices in that reply are all sourced;
+ * the 1 and the 2 are not, because they are not claims about anything.
+ * Reading them as invented prices rejected a perfectly grounded answer
+ * and handed the customer to a human, which is the failure this rule is
+ * supposed to prevent rather than cause.
+ *
+ * Only a number that opens a line and is followed by a dot or bracket is
+ * removed, so "1. Keratin costs Rs 9999" still has its 9999 checked.
+ */
+const LIST_MARKER = /^[\s*-]*\d{1,2}[.)]\s+/gmu;
+
 export function unsourcedFigures(reply: string, sourceText: string): string[] {
   if (!statesAClaim(reply)) return [];
 
+  const withoutMarkers = reply.replace(LIST_MARKER, '');
   const approved = new Set(numbersIn(sourceText));
-  return numbersIn(reply).filter((figure) => !approved.has(figure));
+  return numbersIn(withoutMarkers).filter((figure) => !approved.has(figure));
 }
 
 // ---------------------------------------------------------------------------
@@ -383,4 +399,94 @@ export function decideReply(candidate: ReplyCandidate, settings: AgentSettings):
   }
 
   return { ...SEND, because: `confident, sourced, and nothing in the message needed a person` };
+}
+
+// ---------------------------------------------------------------------------
+// Greetings
+// ---------------------------------------------------------------------------
+
+/**
+ * A message that is only hello.
+ *
+ * "hi", "hello", "namaste", "gm" — a person opening a conversation before
+ * saying what they want. It is not a question, so retrieval finds nothing
+ * for it, and the assistant used to treat that as "no approved content
+ * matched" and hand the customer to a human. A business whose assistant
+ * cannot say hello looks broken, and the handover also switched the
+ * assistant off for the rest of that conversation.
+ *
+ * The test is deliberately strict: the whole message, once punctuation and
+ * emoji are stripped, must be greeting words and nothing else. "hi what
+ * time do you open" is a question and goes down the normal path, because
+ * answering it with hello would be worse than useless.
+ */
+const GREETING_WORDS = new Set([
+  // English
+  'hi',
+  'hii',
+  'hiii',
+  'hiiii',
+  'hiiiii',
+  'hello',
+  'helo',
+  'hey',
+  'heya',
+  'yo',
+  'gm',
+  'gn',
+  'good',
+  'morning',
+  'afternoon',
+  'evening',
+  'greetings',
+  'there',
+  'anyone',
+  'hllo',
+  'hlo',
+  // Hindi and Hinglish, as people actually type them
+  'namaste',
+  'namaskar',
+  'namaskaar',
+  'hlw',
+  'salaam',
+  'salam',
+  'assalamualaikum',
+  'adaab',
+  'sat',
+  'sri',
+  'akal',
+  'ji',
+  'haanji',
+  'hanji',
+]);
+
+export function isGreetingOnly(text: string): boolean {
+  const words = text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/u)
+    .filter((word) => word.length > 0);
+
+  if (words.length === 0 || words.length > 4) return false;
+  return words.every((word) => GREETING_WORDS.has(word));
+}
+
+/**
+ * What to say back to a hello.
+ *
+ * It states nothing: no hours, no prices, no promises. That is what makes
+ * it safe to send without a source behind it and without a model writing
+ * it, and it is why this text lives here rather than being generated. It
+ * asks the one question that moves the conversation forward.
+ */
+const GREETING_REPLY: Record<Language, (business: string) => string> = {
+  en: (business) => `Hello! Thanks for messaging ${business}. How can we help you today?`,
+  hi: (business) => `नमस्ते! ${business} को संदेश भेजने के लिए धन्यवाद। हम आपकी किस तरह मदद कर सकते हैं?`,
+  'hi-en': (business) =>
+    `Namaste! ${business} ko message karne ke liye dhanyavaad. Hum aapki kya madad kar sakte hain?`,
+};
+
+export function greetingReply(language: Language, businessName: string): string {
+  const business = businessName.trim() || 'us';
+  return GREETING_REPLY[language](business);
 }

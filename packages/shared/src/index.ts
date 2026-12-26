@@ -72,6 +72,8 @@ export {
 export {
   LANGUAGES,
   decideReply,
+  greetingReply,
+  isGreetingOnly,
   detectLanguage,
   riskIn,
   statesAClaim,

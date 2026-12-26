@@ -7,6 +7,8 @@ import {
   riskIn,
   statesAClaim,
   unsourcedFigures,
+  isGreetingOnly,
+  greetingReply,
   type AgentSettings,
   type ReplyCandidate,
 } from './agent.ts';
@@ -110,6 +112,21 @@ describe('statesAClaim and unsourcedFigures', () => {
     assert.deepEqual(unsourcedFigures('The package is ₹1,500.', 'Package: Rs 1200.'), ['1500']);
   });
 
+  it('does not read list numbering as an invented price', () => {
+    // A model asked for three prices answers with a numbered list. Every
+    // price in it is sourced; the 1, 2 and 3 are numbering. Rejecting this
+    // reply hands the customer to a human for no reason at all.
+    const reply = '1. Short hair Rs 3500\n2. Shoulder length Rs 4500\n3. Long hair Rs 6000';
+    const source = 'Keratin starts at Rs 3500 short, Rs 4500 shoulder length, Rs 6000 long.';
+    assert.deepEqual(unsourcedFigures(reply, source), []);
+  });
+
+  it('still catches an invented price inside a numbered list', () => {
+    const reply = '1. Short hair Rs 3500\n2. Long hair Rs 9999';
+    const source = 'Keratin starts at Rs 3500 short, Rs 6000 long.';
+    assert.deepEqual(unsourcedFigures(reply, source), ['9999']);
+  });
+
   it('matches regardless of how the number is punctuated', () => {
     assert.deepEqual(unsourcedFigures('It is Rs 1,20,000', 'Price: 120000'), []);
   });
@@ -208,5 +225,53 @@ describe('decideReply', () => {
       LIVE,
     );
     assert.equal(decision.handoverReason, 'safety_risk');
+  });
+});
+
+describe('isGreetingOnly and greetingReply', () => {
+  it('recognises a bare hello, however it is typed', () => {
+    for (const text of [
+      'hi',
+      'Hi!',
+      'hello',
+      'helo',
+      'hey there',
+      'namaste',
+      'Good morning',
+      'hiiii',
+    ]) {
+      assert.equal(isGreetingOnly(text), true, text);
+    }
+  });
+
+  it('does not treat a question as a greeting, even one that opens with hello', () => {
+    // Answering this with "how can we help?" would be worse than useless:
+    // the customer already said what they want.
+    for (const text of [
+      'hi what time do you open',
+      'hello, how much is keratin?',
+      'price?',
+      'do you do facials',
+    ]) {
+      assert.equal(isGreetingOnly(text), false, text);
+    }
+  });
+
+  it('is not fooled by an empty message', () => {
+    assert.equal(isGreetingOnly('   '), false);
+    assert.equal(isGreetingOnly('!!!'), false);
+  });
+
+  it('greets with the business name and states nothing else', () => {
+    const reply = greetingReply('en', 'Anora Salon');
+    assert.match(reply, /Anora Salon/);
+    // Nothing a customer could hold the business to: no figure at all.
+    assert.deepEqual(unsourcedFigures(reply, ''), []);
+    assert.equal(statesAClaim(reply), false);
+  });
+
+  it('answers in the language it was greeted in', () => {
+    assert.match(greetingReply('hi', 'Anora'), /नमस्ते/);
+    assert.match(greetingReply('hi-en', 'Anora'), /Namaste/);
   });
 });
