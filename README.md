@@ -40,18 +40,26 @@ pnpm --filter @influcon/db test   # cross-tenant isolation, against real Postgre
 ## Layout
 
 ```
-apps/
+backend/
   api/          NestJS: HTTP API, webhook gateway, realtime
   worker/       BullMQ processors: routing, AI, outbound, schedules
+frontend/
   dashboard/    Next.js operator UI
-packages/
-  config/       Validated environment contract
+packages/       Shared libraries, imported by name as @influcon/*
+  config/       Validated environment contract            (backend only)
   shared/       RBAC matrix, error taxonomy, tenant context, service window
-  providers/    WhatsApp Cloud API client and payload parsing
-  db/           Drizzle schema, SQL migrations, RLS policies
+  providers/    WhatsApp Cloud API client and payload parsing  (backend only)
+  db/           Drizzle schema, SQL migrations, RLS policies   (backend only)
 infra/          docker-compose, Postgres bootstrap
 docs/           PRD, System Design, Scope of Work, work tracker
 ```
+
+`backend/` and `frontend/` are split so it is obvious which side a change
+touches. They share exactly one library today — `@influcon/shared`, which
+holds the rules both sides must agree on, such as the RBAC matrix and the
+error taxonomy. The other three are backend-only and marked above; keeping
+them out of the browser bundle is deliberate, since `db/` carries the schema
+and RLS policies and `config/` reads secrets from the environment.
 
 Numbering follows the Scope of Work: `1.4.5` means phase 1, package 4, task 5.
 Commits and branches reference it, so every change traces to a task and a PRD
@@ -206,5 +214,5 @@ leads, campaigns and calls (3.5, 4.1, 4.2), then Work Manager last (3.1 to
 - `audit_log` and `message` are append-only, enforced by trigger and by
   revoked privileges.
 - Secrets never enter logs. The redaction list is in
-  [logger.config.ts](apps/api/src/common/logger.config.ts); extend it when you
+  [logger.config.ts](backend/api/src/common/logger.config.ts); extend it when you
   add a sensitive field.

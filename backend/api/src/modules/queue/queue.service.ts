@@ -7,7 +7,7 @@ import { RedisService } from '../redis/redis.service';
 /**
  * Queue names and job payloads.
  *
- * Mirrors `apps/worker/src/queues.ts`. The API only ever produces; the worker
+ * Mirrors `backend/worker/src/queues.ts`. The API only ever produces; the worker
  * consumes. Keeping the producer here rather than sending to providers inline
  * is what makes System Design section 17 true in practice: "a slow outside
  * service does not lose customer messages". A webhook is acknowledged as soon
