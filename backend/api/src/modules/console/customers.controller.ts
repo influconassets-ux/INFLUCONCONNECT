@@ -1,9 +1,13 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
 
 import { validationFailed, type TenantContext } from '@influcon/shared';
 
-import { AdminService, type ProvisionedWorkspace, type WorkspaceSummary } from './admin.service';
+import {
+  CustomersService,
+  type ProvisionedWorkspace,
+  type WorkspaceSummary,
+} from './customers.service';
 import { RequirePermissions } from '../auth/permissions.guard';
 import { currentRequestContext } from '../../common/request-context';
 
@@ -29,35 +33,55 @@ const provisionSchema = z.object({
   ownerName: z.string().trim().min(2).max(200),
 });
 
+const idSchema = z.string().uuid();
+
+const statusSchema = z.object({
+  status: z.enum(['active', 'suspended', 'closed']),
+});
+
 const resetSchema = z.object({
   workspaceId: z.string().uuid(),
   ownerEmail: z.string().trim().email().max(320),
 });
 
-@Controller('admin')
-export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+@Controller('console/customers')
+export class CustomersController {
+  constructor(private readonly customers: CustomersService) {}
 
   /** The platform register: who exists and whether they are using it. */
-  @Get('workspaces')
+  @Get()
   @RequirePermissions('workspace:provision')
   async list(): Promise<{ workspaces: WorkspaceSummary[] }> {
-    return { workspaces: await this.admin.listWorkspaces() };
+    return { workspaces: await this.customers.listWorkspaces() };
   }
 
   /** Create a business and the login InfluCon hands over to it. */
-  @Post('workspaces')
+  @Post()
   @RequirePermissions('workspace:provision')
   async provision(@Body() body: unknown): Promise<ProvisionedWorkspace> {
-    return this.admin.provision(context(), parse(provisionSchema, body));
+    return this.customers.provision(context(), parse(provisionSchema, body));
+  }
+
+  /**
+   * Suspend a customer, let them back in, or close the account.
+   *
+   * The lever for non-payment. It is not a delete and there is no route
+   * here that is: a customer's conversations are theirs.
+   */
+  @Post(':id/status')
+  @RequirePermissions('workspace:provision')
+  async setStatus(@Param('id') id: string, @Body() body: unknown): Promise<{ status: string }> {
+    const input = parse(statusSchema, body);
+    await this.customers.setStatus(context(), parse(idSchema, id), input.status);
+    return { status: input.status };
   }
 
   /** Issue a new first password for an owner who cannot get in. */
-  @Post('workspaces/reset-owner')
+  @Post('reset-owner')
   @RequirePermissions('workspace:provision')
   async resetOwner(@Body() body: unknown): Promise<{ temporaryPassword: string }> {
     const input = parse(resetSchema, body);
-    return this.admin.resetOwnerPassword(context(), input.workspaceId, input.ownerEmail);
+    return this.customers.resetOwnerPassword(context(), input.workspaceId, input.ownerEmail);
   }
 }
 

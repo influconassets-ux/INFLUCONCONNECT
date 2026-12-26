@@ -22,6 +22,14 @@ export const QUEUE = {
   QA: 'qa',
 } as const;
 
+export interface QueueDepth {
+  readonly name: string;
+  readonly waiting: number;
+  readonly active: number;
+  readonly delayed: number;
+  readonly failed: number;
+}
+
 export interface InboundJob {
   readonly workspaceId: string;
   readonly conversationId: string;
@@ -113,6 +121,40 @@ export class QueueService implements OnApplicationShutdown {
       this.logger.error({ err: error, queueName, jobId }, 'Could not enqueue job');
       throw error;
     }
+  }
+
+  /**
+   * How much work is waiting, per queue.
+   *
+   * For the console's health screen. Reads every queue the API knows how to
+   * produce to, including ones it never writes itself — a backlog on a
+   * queue only the worker fills is exactly the backlog nobody notices.
+   *
+   * Throws rather than returning zeroes when Redis is unreachable. A health
+   * screen showing a confident zero during an outage is worse than one
+   * showing nothing.
+   */
+  async depths(): Promise<QueueDepth[]> {
+    const names = [...Object.values(QUEUE), 'lead'];
+
+    return Promise.all(
+      names.map(async (name) => {
+        const counts = await this.queue(name).getJobCounts(
+          'waiting',
+          'active',
+          'delayed',
+          'failed',
+        );
+
+        return {
+          name,
+          waiting: counts.waiting ?? 0,
+          active: counts.active ?? 0,
+          delayed: counts.delayed ?? 0,
+          failed: counts.failed ?? 0,
+        };
+      }),
+    );
   }
 
   private queue(name: string): Queue {

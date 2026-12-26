@@ -10,7 +10,7 @@ import { DatabaseService } from '../database/database.service';
 import { HashService } from '../crypto/hash.service';
 
 /**
- * Onboarding a customer (work package 1.1, requirement IN-04).
+ * Customers, as InfluCon holds them (work package 1.1, requirement IN-04).
  *
  * This is the one part of the platform that is InfluCon's rather than a
  * customer's, and it is written with that in mind: it creates workspaces and
@@ -80,8 +80,8 @@ const PASSWORD_GROUPS = 4;
 const PASSWORD_GROUP_SIZE = 4;
 
 @Injectable()
-export class AdminService {
-  private readonly logger = new Logger(AdminService.name);
+export class CustomersService {
+  private readonly logger = new Logger(CustomersService.name);
 
   constructor(
     private readonly db: DatabaseService,
@@ -225,6 +225,43 @@ export class AdminService {
     this.logger.warn({ workspaceId }, 'Owner password reset by an InfluCon operator');
 
     return { temporaryPassword };
+  }
+
+  /**
+   * Suspend a customer, let them back in, or close the account.
+   *
+   * Not a delete. A suspended workspace keeps its transcript, its channels
+   * and its people; it simply cannot be signed into, and reactivating
+   * restores it exactly. Deleting a business because an invoice is late
+   * would destroy the record of conversations their customers had with
+   * them, which is theirs and not ours to throw away.
+   */
+  async setStatus(
+    ctx: TenantContext,
+    workspaceId: string,
+    status: 'active' | 'suspended' | 'closed',
+  ): Promise<void> {
+    const changed = await this.db.system('set workspace status', async (tx) => {
+      const result = await tx.execute<{ app_set_workspace_status: boolean }>(
+        sql`SELECT app_set_workspace_status(${workspaceId}::uuid, ${status}::workspace_status)`,
+      );
+      return result.rows[0]?.app_set_workspace_status === true;
+    });
+
+    if (!changed) {
+      throw validationFailed('No such business');
+    }
+
+    await this.db.tenant(async (tx) => {
+      await this.audit.record(tx, ctx, {
+        action: 'workspace.status_changed',
+        targetType: 'workspace',
+        targetId: workspaceId,
+        newValue: { status },
+      });
+    });
+
+    this.logger.warn({ workspaceId, status }, 'Workspace status changed from the console');
   }
 
   // --- Helpers ---------------------------------------------------------------

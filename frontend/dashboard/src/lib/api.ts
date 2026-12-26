@@ -342,3 +342,54 @@ export interface ProvisionedWorkspace {
   ownerEmail: string;
   temporaryPassword: string;
 }
+
+export interface QueueDepth {
+  name: string;
+  waiting: number;
+  active: number;
+  delayed: number;
+  failed: number;
+}
+
+export interface PlatformHealth {
+  workspacesActive: number;
+  workspacesSuspended: number;
+  channelsTotal: number;
+  channelsInError: number;
+  channelsDisconnected: number;
+  messages24h: number;
+  replies24h: number;
+  failedSends24h: number;
+  webhooksFailed24h: number;
+  conversationsWaiting: number;
+  oldestWaitMinutes: number;
+  /** Null when Redis could not be reached. Not zero — that would be a lie. */
+  queues: QueueDepth[] | null;
+}
+
+export interface UsageRow {
+  workspaceId: string;
+  name: string;
+  slug: string;
+  status: string;
+  inbound: number;
+  aiReplies: number;
+  staffReplies: number;
+  modelCalls: number;
+  conversations: number;
+  activeChannels: number;
+}
+
+export interface SupportGrant {
+  id: string;
+  workspaceId: string;
+  workspaceName: string;
+  grantedByName: string;
+  grantedToId: string;
+  grantedToName: string;
+  reason: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  createdAt: string;
+  live: boolean;
+}

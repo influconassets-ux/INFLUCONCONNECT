@@ -1580,3 +1580,89 @@ select {
   letter-spacing: 0.04em;
   user-select: all;
 }
+
+/* ===========================================================================
+   The console — InfluCon's own surface
+
+   Same paper, same ink, same ruled lines: an operator who knows the inbox
+   can read this on sight, and a second visual language would be two things
+   to maintain and one more to learn. What changes is the masthead, which
+   says plainly whose product this is, and the gauges, which exist nowhere
+   on the customer's side because no salon owner needs a queue depth.
+   =========================================================================== */
+
+.masthead--console {
+  border-bottom-width: 2px;
+  border-bottom-color: var(--ink);
+}
+
+/* Set apart from the product name rather than merged with it: this is
+   InfluCon Connect seen from the vendor's side, not a different product. */
+.masthead__role {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+/* --- Gauges: a figure and what it counts ------------------------------- */
+
+.gauges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-4);
+  margin-bottom: var(--gap-3);
+  padding-bottom: var(--gap-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.gauge {
+  min-width: 7rem;
+}
+
+.gauge__figure {
+  display: block;
+  font-size: var(--step-3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+/* A figure that should be zero and is not. The only red on a healthy
+   platform's health screen, which is what makes it worth looking at. */
+.gauge__figure--bad {
+  color: var(--signal);
+}
+
+.gauge__unit {
+  font-size: var(--step-0);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.gauge__label {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  max-width: 9rem;
+}
+
+/* --- The owner's own words, on a support grant ------------------------- */
+
+.grant__reason {
+  display: block;
+  margin: 0.25rem 0;
+  padding-left: var(--gap-2);
+  border-left: 2px solid var(--rule-strong);
+  color: var(--ink);
+  max-width: 34rem;
+}
+
+@media (max-width: 48rem) {
+  .gauges {
+    gap: var(--gap-3);
+  }
+
+  .gauge {
+    min-width: 5.5rem;
+  }
+}

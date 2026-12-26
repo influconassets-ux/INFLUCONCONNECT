@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-import type { ProvisionedWorkspace, WorkspaceSummary } from '../lib/api';
-import { shortSince } from '../lib/time';
+import type { ProvisionedWorkspace, WorkspaceSummary } from '../../lib/api';
+import { shortSince } from '../../lib/time';
 
 /**
  * InfluCon's register of customers (requirement IN-04).
@@ -26,12 +26,13 @@ const STATE_WORDS: Record<string, string> = {
   closed: 'Closed',
 };
 
-export function Workspaces({
+export function Customers({
   workspaces,
   busy,
   handover,
   onProvision,
   onResetOwner,
+  onSetStatus,
   onDismissHandover,
 }: {
   workspaces: readonly WorkspaceSummary[];
@@ -39,6 +40,7 @@ export function Workspaces({
   handover: ProvisionedWorkspace | null;
   onProvision: (input: { name: string; ownerEmail: string; ownerName: string }) => Promise<unknown>;
   onResetOwner: (workspaceId: string, ownerEmail: string) => Promise<unknown>;
+  onSetStatus: (workspaceId: string, status: 'active' | 'suspended' | 'closed') => Promise<unknown>;
   onDismissHandover: () => void;
 }) {
   return (
@@ -71,6 +73,7 @@ export function Workspaces({
                 workspace={workspace}
                 busy={busy}
                 onResetOwner={onResetOwner}
+                onSetStatus={onSetStatus}
               />
             ))}
           </div>
@@ -137,15 +140,18 @@ function WorkspaceRow({
   workspace,
   busy,
   onResetOwner,
+  onSetStatus,
 }: {
   workspace: WorkspaceSummary;
   busy: boolean;
   onResetOwner: (workspaceId: string, ownerEmail: string) => Promise<unknown>;
+  onSetStatus: (workspaceId: string, status: 'active' | 'suspended' | 'closed') => Promise<unknown>;
 }) {
   const quiet = workspace.conversationCount === 0;
+  const suspended = workspace.status === 'suspended';
 
   return (
-    <div className="row">
+    <div className={`row${suspended ? ' row--attention' : ''}`}>
       <div className="row__main">
         <span className="row__name">{workspace.name}</span>
         <span className="row__meta">
@@ -154,6 +160,12 @@ function WorkspaceRow({
           {' · '}
           <span className="state">{STATE_WORDS[workspace.status] ?? workspace.status}</span>
         </span>
+        {suspended ? (
+          <span className="row__fault">
+            Suspended. Nobody at this business can sign in, and the assistant is not answering their
+            customers. Nothing has been deleted.
+          </span>
+        ) : null}
         <span className="row__meta">
           {count(workspace.userCount, 'person', 'people')}
           {' · '}
@@ -168,6 +180,22 @@ function WorkspaceRow({
       </div>
 
       <div className="row__acts">
+        <button
+          type="button"
+          className="act act--quiet"
+          disabled={busy}
+          onClick={() => {
+            const next = suspended ? 'active' : 'suspended';
+            const warning = suspended
+              ? `Let ${workspace.name} back in? Their people can sign in again straight away.`
+              : `Suspend ${workspace.name}? Nobody there will be able to sign in, and the assistant stops answering their customers. Nothing is deleted and you can undo this.`;
+            if (window.confirm(warning)) {
+              void onSetStatus(workspace.id, next);
+            }
+          }}
+        >
+          {suspended ? 'Let back in' : 'Suspend'}
+        </button>
         {workspace.ownerEmail ? (
           <button
             type="button"
