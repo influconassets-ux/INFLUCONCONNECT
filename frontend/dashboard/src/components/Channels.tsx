@@ -35,6 +35,7 @@ export function Channels({
   onConnectTelegram,
   onCreateWidget,
   onDisconnect,
+  onReconnect,
 }: {
   channels: readonly Channel[];
   busy: boolean;
@@ -42,6 +43,7 @@ export function Channels({
   onConnectTelegram: (input: { botToken: string; displayName?: string }) => Promise<unknown>;
   onCreateWidget: (input: { displayName: string; allowedOrigins: string[] }) => Promise<unknown>;
   onDisconnect: (id: string) => Promise<unknown>;
+  onReconnect: (id: string) => Promise<unknown>;
 }) {
   return (
     <>
@@ -66,6 +68,7 @@ export function Channels({
                 busy={busy}
                 apiBase={apiBase}
                 onDisconnect={onDisconnect}
+                onReconnect={onReconnect}
               />
             ))}
           </div>
@@ -91,11 +94,13 @@ function ChannelRow({
   busy,
   apiBase,
   onDisconnect,
+  onReconnect,
 }: {
   channel: Channel;
   busy: boolean;
   apiBase: string;
   onDisconnect: (id: string) => Promise<unknown>;
+  onReconnect: (id: string) => Promise<unknown>;
 }) {
   const [showing, setShowing] = useState(false);
 
@@ -138,6 +143,20 @@ function ChannelRow({
       </div>
 
       <div className="row__acts">
+        {/* Retrying needs no token: the one we hold is almost never the
+            reason a channel broke. */}
+        {channel.kind === 'telegram' && channel.hasCredentials && attention ? (
+          <button
+            type="button"
+            className="act"
+            disabled={busy}
+            onClick={() => {
+              void onReconnect(channel.id);
+            }}
+          >
+            Try again
+          </button>
+        ) : null}
         {channel.hasCredentials ? (
           <button
             type="button"

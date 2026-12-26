@@ -305,6 +305,86 @@ export class ChannelService {
     return this.toView(row ?? inserted);
   }
 
+  /**
+   * Try a broken Telegram channel again, without re-entering the token.
+   *
+   * A channel reaches `error` for reasons that are usually nothing to do
+   * with the token: the server had no public address yet, Telegram was
+   * down, the tunnel moved. Making the owner fetch a fresh token from
+   * BotFather for any of those is wrong — the token is fine, and asking
+   * for it again teaches people to treat a credential as disposable.
+   *
+   * So this re-runs only the last step, with the token already sealed in
+   * the row. It cannot change which bot the channel is, which is the same
+   * reason rotateCredentials is separate from connect.
+   */
+  async reconnectTelegram(channelId: string): Promise<ChannelView> {
+    const existing = await this.loadOrThrow(channelId);
+
+    if (existing.kind !== 'telegram') {
+      throw validationFailed('Only a Telegram channel is reconnected this way');
+    }
+
+    const botToken = this.decryptCredentials(existing);
+    if (!botToken) {
+      throw validationFailed(
+        'This channel has no usable token left. Connect the bot again with a fresh code from BotFather.',
+      );
+    }
+
+    const webhookSecret = this.config.raw.TELEGRAM_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      throw validationFailed('TELEGRAM_WEBHOOK_SECRET is not configured on this server');
+    }
+
+    const webhookUrl = new URL(
+      `/webhooks/telegram/${existing.externalAccountId}`,
+      this.config.raw.API_PUBLIC_URL,
+    ).toString();
+
+    if (!isPubliclyReachable(webhookUrl)) {
+      throw validationFailed(
+        'This server has no public web address yet, so Telegram cannot deliver messages to it. ' +
+          'Set API_PUBLIC_URL to an https address that Telegram can reach.',
+      );
+    }
+
+    try {
+      await this.makeTelegramClient(botToken).setWebhook(webhookUrl, webhookSecret);
+    } catch (error) {
+      const reason = describeTelegramFailure(error);
+      this.logger.error({ err: error, channelId, detail: reason }, 'Telegram reconnect failed');
+
+      const row = await this.db.tenant(async (tx) => {
+        const [updated] = await tx
+          .update(schema.channel)
+          .set({ status: 'error', lastError: reason.slice(0, 500) })
+          .where(eq(schema.channel.id, channelId))
+          .returning();
+        return updated;
+      });
+
+      return this.toView(row ?? existing);
+    }
+
+    const row = await this.db.tenant(async (tx) => {
+      const [updated] = await tx
+        .update(schema.channel)
+        .set({
+          status: 'connected',
+          lastHealthyAt: new Date(),
+          lastError: null,
+          failureStreak: 0,
+        })
+        .where(eq(schema.channel.id, channelId))
+        .returning();
+      return updated;
+    });
+
+    this.logger.log({ channelId, webhookUrl }, 'Telegram webhook re-registered');
+    return this.toView(row ?? existing);
+  }
+
   /** Overridden in tests so connecting a bot does not call Telegram. */
   protected makeTelegramClient(botToken: string): Pick<TelegramClient, 'getMe' | 'setWebhook'> {
     return new TelegramClient({ botToken });

@@ -166,6 +166,7 @@ export default function ChannelsPage() {
               onDisconnect={(id) =>
                 act(() => api(`/channels/${id}/credentials`, { method: 'DELETE' }))
               }
+              onReconnect={(id) => act(() => api(`/channels/${id}/reconnect`, { method: 'POST' }))}
             />
           )}
         </div>

@@ -103,6 +103,19 @@ export class ChannelController {
     return this.channels.rotateCredentials(parse(idSchema, id), input.accessToken);
   }
 
+  /**
+   * Try a broken Telegram channel again with the token it already holds.
+   *
+   * Separate from connect so that retrying cannot change which bot the
+   * channel is, and so a transient failure never costs the owner a trip
+   * back to BotFather.
+   */
+  @Post(':id/reconnect')
+  @RequirePermissions('channel:manage')
+  async reconnect(@Param('id') id: string): Promise<ChannelView> {
+    return this.channels.reconnectTelegram(parse(idSchema, id));
+  }
+
   /** Destroy the credentials. The row and its transcript stay. */
   @Delete(':id/credentials')
   @RequirePermissions('channel:manage')
