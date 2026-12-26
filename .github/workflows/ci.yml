@@ -121,6 +121,14 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Gitleaks scans a commit range, and on a pull request that range
+          # starts at the parent of its first commit. The default shallow
+          # clone has only the tip, so git rejects the range as an unknown
+          # revision and the scan reports "0 bytes scanned, no leaks found" —
+          # a pass, by the look of it, over nothing at all. Full history is
+          # what makes the scan mean anything.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
