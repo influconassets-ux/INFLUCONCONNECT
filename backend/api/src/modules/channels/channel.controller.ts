@@ -26,6 +26,11 @@ const connectWhatsAppSchema = z.object({
   displayName: z.string().trim().min(1).max(100).optional(),
 });
 
+const connectTelegramSchema = z.object({
+  botToken: z.string().min(20).max(200),
+  displayName: z.string().trim().min(1).max(100).optional(),
+});
+
 const createWidgetSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
   allowedOrigins: z.array(z.string().min(5).max(255)).min(1).max(20),
@@ -62,6 +67,18 @@ export class ChannelController {
   @RequirePermissions('channel:manage')
   async connectWhatsApp(@Body() body: unknown): Promise<ChannelView> {
     return this.channels.connectWhatsApp(parse(connectWhatsAppSchema, body));
+  }
+
+  /**
+   * Connect a Telegram bot (CH-02).
+   *
+   * The body carries the token BotFather issued. It is validated against
+   * Telegram, stored encrypted, and never returned.
+   */
+  @Post('telegram')
+  @RequirePermissions('channel:manage')
+  async connectTelegram(@Body() body: unknown): Promise<ChannelView> {
+    return this.channels.connectTelegram(parse(connectTelegramSchema, body));
   }
 
   /** Create a website chat channel and its site key (CH-02). */

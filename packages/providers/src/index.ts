@@ -19,6 +19,20 @@ export {
   type DeliveryState,
 } from './whatsapp/payload.js';
 
+export {
+  TelegramClient,
+  TelegramError,
+  TELEGRAM_MAX_TEXT,
+  type TelegramClientOptions,
+  type TelegramSendResult,
+} from './telegram/client.js';
+
+export {
+  readTelegramUpdate,
+  type TelegramInbound,
+  type TelegramInboundKind,
+} from './telegram/payload.js';
+
 export { AnthropicChatProvider, ModelError, type AnthropicOptions } from './ai/anthropic.js';
 
 export { ExtractiveChatProvider } from './ai/extractive.js';

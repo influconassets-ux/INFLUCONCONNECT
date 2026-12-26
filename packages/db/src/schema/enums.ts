@@ -30,6 +30,7 @@ export const webhookState = pgEnum('webhook_state', ['received', 'processed', 'f
 export const channelType = pgEnum('channel_type', [
   'whatsapp',
   'web_widget',
+  'telegram',
   'instagram',
   'email',
   'voice',
