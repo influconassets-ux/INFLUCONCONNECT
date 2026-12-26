@@ -110,6 +110,15 @@ jobs:
   security-checks:
     name: Security checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Gitleaks lists the pull request's commits to decide what to scan, and
+      # the workflow default of `contents: read` alone makes that a 403
+      # ("Resource not accessible by integration") on every pull request. The
+      # scan itself never runs, so the job fails without ever looking for a
+      # secret — the worst way for a secret scanner to break, because it looks
+      # identical to one that found something.
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
