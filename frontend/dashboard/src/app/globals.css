@@ -1522,3 +1522,61 @@ select {
   color: var(--ink);
   font-weight: 600;
 }
+
+/* ===========================================================================
+   The handover card — the one thing on the platform shown exactly once
+
+   Everything else in this product can be fetched again. A new owner's first
+   password cannot: it is hashed on the way into the database and the
+   plaintext exists only in the response that created it. So it gets the
+   assistant's blue rule and the top of the screen rather than a toast, and
+   it does not disappear on a timer while somebody reaches for a pen.
+   =========================================================================== */
+
+.handover {
+  margin-bottom: var(--gap-4);
+  padding: var(--gap-3);
+  border: 1px solid var(--assist);
+  border-left-width: 3px;
+  border-radius: 2px;
+  background: var(--sheet-sunk);
+}
+
+.handover__title {
+  margin: 0 0 var(--gap-1);
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.handover__why {
+  margin: 0 0 var(--gap-3);
+  max-width: 34rem;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.handover__pair {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem var(--gap-2);
+  margin: 0 0 var(--gap-3);
+}
+
+.handover__pair dt {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.handover__pair dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Set large and selectable: it is going to be read aloud or copied, and a
+   mistyped character is a support call on the customer's first day. */
+.handover__secret {
+  font-size: var(--step-1);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  user-select: all;
+}

@@ -24,11 +24,27 @@ function one<T>(rows: readonly T[], what: string): T {
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'host.docker.internal']);
 
 const SLUG = 'demo-salon';
+
+/**
+ * InfluCon's own workspace.
+ *
+ * An InfluCon operator holds an `app_user` row like anybody else, and that
+ * row belongs to exactly one workspace — so the platform's own staff need a
+ * workspace of their own rather than an account squatting inside a
+ * customer's. Nothing here has channels, conversations or an assistant; it
+ * exists so that provisioning and support have somewhere to sign in from
+ * and somewhere to write their audit entries.
+ */
+const INFLUCON_SLUG = 'influcon';
 const PASSWORD = 'Register-Demo-2026';
 
 const PEOPLE = [
   { email: 'owner@demo.test', name: 'Asha Rao', role: 'owner' },
   { email: 'staff@demo.test', name: 'Imran Qureshi', role: 'staff' },
+] as const;
+
+const INFLUCON_PEOPLE = [
+  { email: 'admin@influcon.test', name: 'InfluCon Operations', role: 'influcon_admin' },
 ] as const;
 
 function migratorUrl(): string {
@@ -88,11 +104,40 @@ async function main(): Promise<void> {
 
     await seedConversations(client, workspaceId);
 
+    // InfluCon's own workspace, and the operator who onboards customers.
+    const influcon = await client.query<{ id: string }>(
+      `insert into workspace (name, slug, status)
+       values ($1, $2, 'active')
+       on conflict (slug) do update set name = excluded.name, status = 'active'
+       returning id`,
+      ['InfluCon', INFLUCON_SLUG],
+    );
+    const influconId = one(influcon.rows, "InfluCon's workspace").id;
+
+    for (const person of INFLUCON_PEOPLE) {
+      await client.query(
+        `insert into app_user (workspace_id, email, name, role, password_hash)
+         values ($1, $2, $3, $4::user_role, $5)
+         on conflict (workspace_id, email) do update
+           set name = excluded.name,
+               role = excluded.role,
+               password_hash = excluded.password_hash,
+               failed_login_count = 0,
+               locked_until = null,
+               deactivated_at = null`,
+        [influconId, person.email, person.name, person.role, passwordHash],
+      );
+    }
+
     await client.query('commit');
 
     console.log(`Workspace "${SLUG}" ready (${workspaceId}).`);
     for (const person of PEOPLE) {
-      console.log(`  ${person.role.padEnd(5)}  ${person.email}  ${PASSWORD}`);
+      console.log(`  ${person.role.padEnd(14)}  ${person.email.padEnd(22)}  ${PASSWORD}`);
+    }
+    console.log(`Workspace "${INFLUCON_SLUG}" ready (${influconId}).`);
+    for (const person of INFLUCON_PEOPLE) {
+      console.log(`  ${person.role.padEnd(14)}  ${person.email.padEnd(22)}  ${PASSWORD}`);
     }
   } catch (error) {
     await client.query('rollback');
@@ -230,7 +275,24 @@ async function seedConversations(client: Client, workspaceId: string): Promise<v
          ${waiting ?? 'now()'},
          ${script.state === 'closed' ? 'now() - make_interval(mins => 90)' : 'null'}
        )
-       on conflict (contact_id, channel_id) do update set state = excluded.state
+       -- Every field of the takeover shape, not just the state.
+       --
+       -- The worker releases an idle takeover on its own, which clears
+       -- \`taken_over_at\` and turns the AI back on. Restoring only the state
+       -- then rebuilt a row that says "a person is holding this" with
+       -- nothing holding it, and \`conversation_takeover_shape\` rejected it
+       -- — so re-seeding a database the worker had touched failed, despite
+       -- this script promising that re-running is safe.
+       on conflict (contact_id, channel_id) do update
+         set state          = excluded.state,
+             ai_enabled     = excluded.ai_enabled,
+             assigned_to    = excluded.assigned_to,
+             taken_over_at  = excluded.taken_over_at,
+             taken_over_by  = excluded.taken_over_by,
+             handover_reason = excluded.handover_reason,
+             handover_count  = excluded.handover_count,
+             staff_last_activity_at = excluded.staff_last_activity_at,
+             closed_at      = excluded.closed_at
        returning id`,
       [workspaceId, contactId, channelId, script.state, !held, held ? staffId : null],
     );

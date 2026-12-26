@@ -312,3 +312,33 @@ export interface Channel {
   failureStreak: number;
   lastError: string | null;
 }
+
+// --- InfluCon's own operations (requirement IN-04) --------------------------
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  ownerEmail: string | null;
+  ownerName: string | null;
+  userCount: number;
+  channelCount: number;
+  conversationCount: number;
+  lastMessageAt: string | null;
+  createdAt: string;
+}
+
+/**
+ * What provisioning returns, once.
+ *
+ * `temporaryPassword` arrives in this response and in no other. There is no
+ * route that reads it back, so if the operator closes the screen without
+ * passing it on, the only way forward is to issue a new one.
+ */
+export interface ProvisionedWorkspace {
+  workspaceId: string;
+  slug: string;
+  ownerEmail: string;
+  temporaryPassword: string;
+}
