@@ -20,6 +20,7 @@ function minutesAgo(minutes: number): Date {
 function held(overrides: Partial<HeldConversation> = {}): HeldConversation {
   return {
     staffHandling: true,
+    aiDisabled: true,
     handoverReason: 'staff_initiated',
     staffLastActivityAt: minutesAgo(1),
     awaitingReplySince: minutesAgo(1),
@@ -127,8 +128,14 @@ describe('reviewTakeover', () => {
     });
   });
 
-  it('ignores a conversation nobody is holding', () => {
-    const conversation = held({ staffHandling: false, staffLastActivityAt: minutesAgo(600) });
+  it('ignores a conversation nobody is holding and the assistant still has', () => {
+    // aiDisabled false is the point: no person holds it and the assistant
+    // has not given up either, so there is nothing to hand back.
+    const conversation = held({
+      staffHandling: false,
+      aiDisabled: false,
+      staffLastActivityAt: minutesAgo(600),
+    });
 
     assert.deepEqual(reviewTakeover(conversation, settings, NOW), { kind: 'none' });
   });
@@ -219,5 +226,49 @@ describe('readInboxSettings', () => {
       readInboxSettings({ waitingAlertMinutes: 100_000 }).waitingAlertMinutes,
       DEFAULT_INBOX_SETTINGS.waitingAlertMinutes,
     );
+  });
+});
+
+describe('reviewTakeover: a handover nobody picked up', () => {
+  // The assistant handing over on its own cannot set staff_handling —
+  // conversation_takeover_shape needs a named holder — so it leaves the
+  // state alone and switches itself off. Nothing was watching for that,
+  // and the assistant stayed off for good.
+  function unclaimed(overrides: Partial<HeldConversation> = {}): HeldConversation {
+    return {
+      staffHandling: false,
+      aiDisabled: true,
+      handoverReason: 'no_source',
+      staffLastActivityAt: null,
+      awaitingReplySince: minutesAgo(1),
+      ...overrides,
+    };
+  }
+
+  it('leaves it alone while it is still fresh', () => {
+    assert.deepEqual(reviewTakeover(unclaimed(), settings, NOW), { kind: 'none' });
+  });
+
+  it('hands it back to the assistant once the return window passes', () => {
+    const conversation = unclaimed({
+      awaitingReplySince: minutesAgo(settings.autoReturnMinutes + 1),
+    });
+    assert.equal(reviewTakeover(conversation, settings, NOW).kind, 'return-to-ai');
+  });
+
+  it('never hands back a conversation the customer asked a human for', () => {
+    const conversation = unclaimed({
+      handoverReason: 'customer_requested',
+      awaitingReplySince: minutesAgo(settings.autoReturnMinutes + 1),
+    });
+    assert.notEqual(reviewTakeover(conversation, settings, NOW).kind, 'return-to-ai');
+  });
+
+  it('ignores a healthy conversation the assistant is still handling', () => {
+    const conversation = unclaimed({
+      aiDisabled: false,
+      awaitingReplySince: minutesAgo(settings.autoReturnMinutes + 1),
+    });
+    assert.deepEqual(reviewTakeover(conversation, settings, NOW), { kind: 'none' });
   });
 });

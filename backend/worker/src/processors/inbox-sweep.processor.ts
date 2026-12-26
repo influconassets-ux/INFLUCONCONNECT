@@ -53,6 +53,7 @@ interface Candidate extends Record<string, unknown> {
   readonly workspaceId: string;
   readonly conversationId: string;
   readonly state: string;
+  readonly aiEnabled: boolean;
   readonly handoverReason: HandoverReason | null;
   readonly staffLastActivityAt: Date | null;
   readonly awaitingReplySince: Date | null;
@@ -104,6 +105,7 @@ export function createInboxSweepProcessor(deps: InboxSweepDeps) {
           sql`SELECT workspace_id      AS "workspaceId",
                      conversation_id   AS "conversationId",
                      state,
+                     ai_enabled        AS "aiEnabled",
                      handover_reason   AS "handoverReason",
                      staff_last_activity_at AS "staffLastActivityAt",
                      awaiting_reply_since   AS "awaitingReplySince",
@@ -177,6 +179,7 @@ async function applyTo(
       const action = reviewTakeover(
         {
           staffHandling: candidate.state === 'staff_handling',
+          aiDisabled: candidate.aiEnabled === false,
           handoverReason: candidate.handoverReason,
           staffLastActivityAt: candidate.staffLastActivityAt,
           awaitingReplySince: candidate.awaitingReplySince,
@@ -203,7 +206,11 @@ async function applyTo(
           .where(
             and(
               eq(schema.conversation.id, candidate.conversationId),
-              eq(schema.conversation.state, 'staff_handling'),
+              // Either a person is holding it, or the assistant handed it
+              // over and nobody came. Both are released the same way; the
+              // second has no holder to lose a race against, but the
+              // predicate below still protects the first.
+              sql`(${schema.conversation.state} = 'staff_handling' OR ${schema.conversation.aiEnabled} = false)`,
               // Re-check the idleness in SQL rather than comparing the
               // timestamp read during the scan. A staff member who acts in
               // the intervening second sets staff_last_activity_at to now()

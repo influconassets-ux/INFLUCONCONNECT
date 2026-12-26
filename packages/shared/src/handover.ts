@@ -82,6 +82,21 @@ export interface HeldConversation {
   readonly staffLastActivityAt: Date | null;
   /** Set while the customer waits for any reply; null when none is owed. */
   readonly awaitingReplySince: Date | null;
+  /**
+   * The assistant has been switched off for this conversation.
+   *
+   * Set both by a staff takeover and by the assistant handing over on its
+   * own. The second case has no holder at all -- the constraint on
+   * `conversation` will not allow `staff_handling` without a named person,
+   * so a self-handover leaves the state `ai_active` with the assistant
+   * off and an alert raised for whoever picks it up.
+   *
+   * If nobody does, the conversation used to sit there forever: the
+   * assistant would not answer and the sweep could not see it, because it
+   * only looked at conversations a person was holding. One unanswerable
+   * question killed the assistant for that customer permanently.
+   */
+  readonly aiDisabled: boolean;
 }
 
 export type HandoverAction =
@@ -101,7 +116,11 @@ export function reviewTakeover(
   settings: InboxSettings,
   now: Date,
 ): HandoverAction {
-  if (!conversation.staffHandling) {
+  // Either a person is holding it, or the assistant handed it over and
+  // nobody picked it up. Both are a customer waiting on a human; only the
+  // first has a human attached.
+  const held = conversation.staffHandling || conversation.aiDisabled;
+  if (!held) {
     return { kind: 'none' };
   }
 
