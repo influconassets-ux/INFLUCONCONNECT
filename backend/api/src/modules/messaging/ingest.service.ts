@@ -8,6 +8,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { ChannelService } from '../channels/channel.service';
 import { DatabaseService } from '../database/database.service';
 import { HashService } from '../crypto/hash.service';
+import { InboxEventsService } from '../inbox/inbox-events.service';
 import { QueueService } from '../queue/queue.service';
 
 /**
@@ -64,6 +65,7 @@ export class IngestService {
     private readonly channels: ChannelService,
     private readonly queue: QueueService,
     private readonly hashes: HashService,
+    private readonly events: InboxEventsService,
   ) {}
 
   /**
@@ -134,6 +136,15 @@ export class IngestService {
         conversationId: result.conversationId,
         messageId: result.messageId,
         requestId: ctx.requestId,
+      });
+
+      // Nudge every open inbox. Without this a customer's message only
+      // surfaced on the thirty-second fallback poll, so the screen a
+      // receptionist is standing in front of looked half a minute behind
+      // the conversation they were having.
+      this.events.publish(ctx.workspaceId, {
+        type: 'message',
+        conversationId: result.conversationId,
       });
     } else {
       this.logger.debug(
@@ -221,6 +232,15 @@ export class IngestService {
         messageId: result.messageId,
         requestId: ctx.requestId,
       });
+
+      // Nudge every open inbox. Without this a customer's message only
+      // surfaced on the thirty-second fallback poll, so the screen a
+      // receptionist is standing in front of looked half a minute behind
+      // the conversation they were having.
+      this.events.publish(ctx.workspaceId, {
+        type: 'message',
+        conversationId: result.conversationId,
+      });
     } else {
       this.logger.debug(
         { externalId: inbound.externalId },
@@ -255,7 +275,13 @@ export class IngestService {
         name: input.name,
       })
       .onConflictDoNothing({
+        // contact_telegram_chat_unique is a PARTIAL index. Postgres will not
+        // infer a partial index from the column list alone, so the predicate
+        // has to be repeated here verbatim -- without it every insert fails
+        // with "no unique or exclusion constraint matching the ON CONFLICT
+        // specification", and every inbound Telegram message is rejected.
         target: [schema.contact.workspaceId, schema.contact.telegramChatId],
+        where: sql`${schema.contact.telegramChatId} is not null`,
       })
       .returning({ id: schema.contact.id });
 
