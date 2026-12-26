@@ -176,6 +176,15 @@ export default function AssistantPage() {
         <span className="masthead__where" aria-current="page">
           Assistant
         </span>
+        <button
+          type="button"
+          className="linkish masthead__where"
+          onClick={() => {
+            router.push('/leads');
+          }}
+        >
+          Leads
+        </button>
         <span className="masthead__spacer" />
         {me ? <span className="masthead__who">{me.name}</span> : null}
         <button type="button" className="linkish masthead__who" onClick={() => void signOut()}>
