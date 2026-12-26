@@ -4,7 +4,14 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "module": "CommonJS",
-    "moduleResolution": "Node"
+    "moduleResolution": "Node",
+    // The tests run the TypeScript sources directly under Node's
+    // type-stripping, which resolves a specifier literally: "./prompt.js"
+    // does not exist on disk, so any module a test loads at runtime cannot
+    // reach it. Writing "./prompt.ts" is what Node needs; these two flags
+    // are what lets tsc still emit "./prompt.js" into dist.
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
   },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "src/**/*.test.ts"]

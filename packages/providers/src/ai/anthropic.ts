@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { buildSystemPrompt, buildUserPrompt } from './prompt.js';
-import type { ChatProvider, Completion, CompletionRequest } from './types.js';
+import { buildSystemPrompt, buildUserPrompt } from './prompt.ts';
+import type { ChatProvider, Completion, CompletionRequest } from './types.ts';
 
 /**
  * Claude, through the Messages API (task 1.4.4).

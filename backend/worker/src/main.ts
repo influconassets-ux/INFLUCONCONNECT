@@ -141,6 +141,7 @@ async function bootstrap(): Promise<void> {
         pool,
         logger,
         anthropicApiKey: env.ANTHROPIC_API_KEY,
+        googleAiApiKey: env.GOOGLE_AI_API_KEY,
         timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
         enqueueOutbound: async (data: ReplyJobData) => {
           if (!data.messageId) return;
@@ -160,6 +161,7 @@ async function bootstrap(): Promise<void> {
         pool,
         logger,
         anthropicApiKey: env.ANTHROPIC_API_KEY,
+        googleAiApiKey: env.GOOGLE_AI_API_KEY,
         timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
       }),
       { ...WORKER_OPTIONS, ...AI_WORKER_OPTIONS, connection, settings },
