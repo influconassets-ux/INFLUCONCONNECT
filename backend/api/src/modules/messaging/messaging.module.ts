@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ChannelsModule } from '../channels/channels.module';
 import { CryptoModule } from '../crypto/crypto.module';
 import { DatabaseModule } from '../database/database.module';
+import { InboxEventsModule } from '../inbox/inbox-events.module';
 import { IngestService } from './ingest.service';
 import { OutboundService } from './outbound.service';
 import { QueueModule } from '../queue/queue.module';
@@ -12,7 +13,7 @@ import { QueueModule } from '../queue/queue.module';
  * the webhooks are its callers.
  */
 @Module({
-  imports: [ChannelsModule, CryptoModule, DatabaseModule, QueueModule],
+  imports: [ChannelsModule, CryptoModule, DatabaseModule, QueueModule, InboxEventsModule],
   providers: [IngestService, OutboundService],
   exports: [IngestService, OutboundService],
 })

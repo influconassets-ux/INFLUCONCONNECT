@@ -6,7 +6,7 @@ import { RedisModule } from '../redis/redis.module';
 import { AlertService } from './alert.service';
 import { DraftService } from './draft.service';
 import { InboxController } from './inbox.controller';
-import { InboxEventsService } from './inbox-events.service';
+import { InboxEventsModule } from './inbox-events.module';
 import { InboxService } from './inbox.service';
 
 /**
@@ -17,9 +17,9 @@ import { InboxService } from './inbox.service';
  * place, or the automatic path and the manual one will drift.
  */
 @Module({
-  imports: [DatabaseModule, RedisModule, MessagingModule],
+  imports: [DatabaseModule, RedisModule, MessagingModule, InboxEventsModule],
   controllers: [InboxController],
-  providers: [InboxService, DraftService, AlertService, InboxEventsService],
-  exports: [InboxService, DraftService, AlertService, InboxEventsService],
+  providers: [InboxService, DraftService, AlertService],
+  exports: [InboxService, DraftService, AlertService, InboxEventsModule],
 })
 export class InboxModule {}
