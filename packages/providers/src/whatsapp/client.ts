@@ -25,19 +25,25 @@ const GRAPH_BASE_URL = 'https://graph.facebook.com';
 const GRAPH_VERSION = 'v21.0';
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+export interface WhatsAppErrorOptions {
+  readonly retryable: boolean;
+  readonly status?: number;
+  readonly code?: string;
+  /** Meta's own wording. For logs and the failed-jobs list only. */
+  readonly detail?: string;
+}
+
 export class WhatsAppError extends Error {
-  constructor(
-    message: string,
-    readonly options: {
-      readonly retryable: boolean;
-      readonly status?: number;
-      readonly code?: string;
-      /** Meta's own wording. For logs and the failed-jobs list only. */
-      readonly detail?: string;
-    },
-  ) {
+  // Assigned in the body, not declared as a constructor parameter property:
+  // Node's type stripping rejects that shorthand, so the first test to
+  // import this file would fail to load it at all. The Telegram client had
+  // exactly this and it cost a debugging session.
+  readonly options: WhatsAppErrorOptions;
+
+  constructor(message: string, options: WhatsAppErrorOptions) {
     super(message);
     this.name = 'WhatsAppError';
+    this.options = options;
   }
 
   get retryable(): boolean {

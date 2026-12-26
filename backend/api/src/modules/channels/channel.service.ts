@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
 import { schema, sql, type Database } from '@influcon/db';
-import { TelegramClient } from '@influcon/providers';
+import { TelegramClient, TelegramError } from '@influcon/providers';
 import { conflict, normaliseOrigin, notFound, validationFailed } from '@influcon/shared';
 import { eq } from 'drizzle-orm';
 
@@ -63,6 +63,46 @@ export interface ConnectTelegramInput {
 export interface CreateWidgetInput {
   readonly displayName: string;
   readonly allowedOrigins: readonly string[];
+}
+
+/**
+ * Could Telegram actually reach this URL?
+ *
+ * Telegram requires https and will not resolve a loopback or private
+ * address. This is not a security check — it is a politeness check, so a
+ * laptop running the stack locally says why the connection cannot work
+ * instead of relaying a confusing refusal.
+ */
+function isPubliclyReachable(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'https:') return false;
+
+  const host = parsed.hostname.toLowerCase();
+
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return false;
+  if (host === '127.0.0.1' || host === '::1' || host === '[::1]') return false;
+  // RFC 1918 and link-local, written out rather than regexed so each line
+  // says which range it is.
+  if (/^10\./.test(host)) return false;
+  if (/^192\.168\./.test(host)) return false;
+  if (/^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)) return false;
+  if (/^169\.254\./.test(host)) return false;
+
+  return true;
+}
+
+/** Telegram's own wording when there is one, our own when there is not. */
+function describeTelegramFailure(error: unknown): string {
+  if (error instanceof TelegramError) {
+    return error.options.detail ?? error.message;
+  }
+  return error instanceof Error ? error.message : 'Telegram refused the webhook';
 }
 
 /** Consecutive send failures before the channel is shown as broken. */
@@ -216,11 +256,30 @@ export class ChannelService {
       this.config.raw.API_PUBLIC_URL,
     ).toString();
 
+    // Checked before asking Telegram, because Telegram's refusal for this
+    // is "Bad Request: bad webhook: An HTTPS URL must be provided", which
+    // reads as the owner's mistake and is not: it means this server has no
+    // public address yet. Saying so plainly here saves a support call and
+    // a round trip.
+    if (!isPubliclyReachable(webhookUrl)) {
+      throw validationFailed(
+        'This server has no public web address yet, so Telegram cannot deliver messages to it. ' +
+          'Set API_PUBLIC_URL to an https address that Telegram can reach.',
+      );
+    }
+
     try {
       await client.setWebhook(webhookUrl, webhookSecret);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : 'Telegram refused the webhook';
-      this.logger.error({ err: error, channelId: inserted.id }, 'Telegram setWebhook failed');
+      // Telegram's own description, not our generic wrapper. "Telegram
+      // refused the request" tells whoever reads the channel register
+      // nothing they can act on; "bad webhook: An HTTPS URL must be
+      // provided" tells them exactly what is wrong.
+      const reason = describeTelegramFailure(error);
+      this.logger.error(
+        { err: error, channelId: inserted.id, detail: reason },
+        'Telegram setWebhook failed',
+      );
 
       const row = await this.db.tenant(async (tx) => {
         const [updated] = await tx

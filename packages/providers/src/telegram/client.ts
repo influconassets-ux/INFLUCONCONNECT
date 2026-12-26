@@ -26,21 +26,28 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 /** Telegram's limit for one text message. Longer is rejected outright. */
 export const TELEGRAM_MAX_TEXT = 4096;
 
+export interface TelegramErrorOptions {
+  readonly retryable: boolean;
+  readonly status?: number;
+  readonly code?: string;
+  /** Telegram's own wording. For operators, never for a customer. */
+  readonly detail?: string;
+  /** Seconds Telegram asked us to wait, when it rate-limited us. */
+  readonly retryAfterSeconds?: number;
+}
+
 export class TelegramError extends Error {
-  constructor(
-    message: string,
-    readonly options: {
-      readonly retryable: boolean;
-      readonly status?: number;
-      readonly code?: string;
-      /** Telegram's own wording. For operators, never for a customer. */
-      readonly detail?: string;
-      /** Seconds Telegram asked us to wait, when it rate-limited us. */
-      readonly retryAfterSeconds?: number;
-    },
-  ) {
+  // Assigned in the body rather than declared as a constructor parameter
+  // property. The tests import this file as TypeScript and run it under
+  // Node's type stripping, which rejects that shorthand outright — and
+  // because nothing had imported this file from a test before, the whole
+  // suite failed to load the first time one did.
+  readonly options: TelegramErrorOptions;
+
+  constructor(message: string, options: TelegramErrorOptions) {
     super(message);
     this.name = 'TelegramError';
+    this.options = options;
   }
 
   /** Whether another attempt could plausibly succeed. */
@@ -111,15 +118,31 @@ export class TelegramClient {
    *
    * The secret is echoed back on every update in a header, which is the
    * only thing standing between our endpoint and anyone who finds it.
+   *
+   * Deliberately not routed through `call`. That method exists for
+   * sendMessage and insists the result carries a message id and a chat —
+   * setWebhook answers `{"ok": true, "result": true}`, which fails that
+   * shape, so a webhook that Telegram had accepted was reported as a
+   * response we could not read. `request` already throws on a refusal;
+   * what is left here is to check `ok` and believe it.
    */
   async setWebhook(url: string, secretToken: string): Promise<void> {
-    await this.call('setWebhook', {
+    const body = await this.request('setWebhook', {
       url,
       secret_token: secretToken,
       // Edits, reactions and member events are not customers writing to us.
       allowed_updates: ['message'],
       drop_pending_updates: true,
     });
+
+    const parsed = z.object({ ok: z.boolean() }).safeParse(body);
+
+    if (!parsed.success || !parsed.data.ok) {
+      throw new TelegramError('Telegram did not accept the webhook', {
+        retryable: false,
+        code: 'webhook_rejected',
+      });
+    }
   }
 
   /** Who this token belongs to. Used to check a token before saving it. */
