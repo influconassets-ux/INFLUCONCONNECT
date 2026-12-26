@@ -106,11 +106,11 @@ export const envSchema = z
     DATABASE_URL: postgresUrl('DATABASE_URL'),
     DATABASE_MIGRATION_URL: optional(postgresUrl('DATABASE_MIGRATION_URL')),
     DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
-    DATABASE_SSL: booleanish.default('false'),
+    DATABASE_SSL: booleanish.prefault('false'),
 
     // --- Redis --------------------------------------------------------------
     REDIS_URL: z.string().url(),
-    REDIS_TLS: booleanish.default('false'),
+    REDIS_TLS: booleanish.prefault('false'),
 
     // --- Cryptography -------------------------------------------------------
     ENCRYPTION_KEY_ACTIVE_ID: z
@@ -124,7 +124,7 @@ export const envSchema = z
     SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1_440).default(60),
     SESSION_ABSOLUTE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
     SESSION_COOKIE_DOMAIN: optional(z.string()),
-    SESSION_COOKIE_SECURE: booleanish.default('true'),
+    SESSION_COOKIE_SECURE: booleanish.prefault('true'),
 
     // --- Meta ---------------------------------------------------------------
     META_APP_SECRET: optional(z.string().min(16)),
@@ -167,7 +167,7 @@ export const envSchema = z
     S3_BUCKET: optional(z.string()),
     S3_ACCESS_KEY_ID: optional(z.string()),
     S3_SECRET_ACCESS_KEY: optional(z.string()),
-    S3_FORCE_PATH_STYLE: booleanish.default('false'),
+    S3_FORCE_PATH_STYLE: booleanish.prefault('false'),
 
     // --- Observability ------------------------------------------------------
     SENTRY_DSN: optional(z.string().url()),
