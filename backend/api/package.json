@@ -12,7 +12,8 @@
     "test:cov": "jest --coverage",
     "test:security": "jest --testPathPattern \"security|guard|crypto|signature\" --passWithNoTests",
     "test:e2e": "jest --config test/jest-e2e.json --passWithNoTests",
-    "seed:dev": "node --env-file-if-exists=../../.env --experimental-strip-types scripts/seed-dev.mts"
+    "seed:dev": "node --env-file-if-exists=../../.env --experimental-strip-types scripts/seed-dev.mts",
+    "bootstrap:admin": "node --env-file-if-exists=../../.env --experimental-strip-types scripts/bootstrap-admin.mts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.1",
@@ -21,11 +22,14 @@
     "@influcon/db": "workspace:*",
     "@influcon/providers": "workspace:*",
     "@influcon/shared": "workspace:*",
+    "@influcon/worker": "workspace:*",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-fastify": "^11.0.1",
     "@nestjs/terminus": "^11.0.0",
     "@node-rs/argon2": "^2.0.2",
+    "@opentelemetry/api": "1.10.0",
+    "@sentry/node": "^11.29.0",
     "bullmq": "^5.34.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",

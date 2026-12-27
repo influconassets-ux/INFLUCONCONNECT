@@ -26,6 +26,11 @@ const connectWhatsAppSchema = z.object({
   displayName: z.string().trim().min(1).max(100).optional(),
 });
 
+const connectTelegramSchema = z.object({
+  botToken: z.string().min(20).max(200),
+  displayName: z.string().trim().min(1).max(100).optional(),
+});
+
 const createWidgetSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
   allowedOrigins: z.array(z.string().min(5).max(255)).min(1).max(20),
@@ -64,6 +69,18 @@ export class ChannelController {
     return this.channels.connectWhatsApp(parse(connectWhatsAppSchema, body));
   }
 
+  /**
+   * Connect a Telegram bot (CH-02).
+   *
+   * The body carries the token BotFather issued. It is validated against
+   * Telegram, stored encrypted, and never returned.
+   */
+  @Post('telegram')
+  @RequirePermissions('channel:manage')
+  async connectTelegram(@Body() body: unknown): Promise<ChannelView> {
+    return this.channels.connectTelegram(parse(connectTelegramSchema, body));
+  }
+
   /** Create a website chat channel and its site key (CH-02). */
   @Post('widget')
   @RequirePermissions('channel:manage')
@@ -84,6 +101,19 @@ export class ChannelController {
   async rotate(@Param('id') id: string, @Body() body: unknown): Promise<ChannelView> {
     const input = parse(rotateSchema, body);
     return this.channels.rotateCredentials(parse(idSchema, id), input.accessToken);
+  }
+
+  /**
+   * Try a broken Telegram channel again with the token it already holds.
+   *
+   * Separate from connect so that retrying cannot change which bot the
+   * channel is, and so a transient failure never costs the owner a trip
+   * back to BotFather.
+   */
+  @Post(':id/reconnect')
+  @RequirePermissions('channel:manage')
+  async reconnect(@Param('id') id: string): Promise<ChannelView> {
+    return this.channels.reconnectTelegram(parse(idSchema, id));
   }
 
   /** Destroy the credentials. The row and its transcript stay. */

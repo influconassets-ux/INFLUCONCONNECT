@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import type { KnowledgeSource, Passage } from '../lib/api';
+import type { KnowledgeSource, Passage } from '@influcon/web/api';
 
 /**
  * What the assistant knows, and what it is waiting to be allowed to know

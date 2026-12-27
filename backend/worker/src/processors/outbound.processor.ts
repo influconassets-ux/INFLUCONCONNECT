@@ -1,5 +1,5 @@
 import { createDatabase, schema, sql, withTenant, type Database } from '@influcon/db';
-import { WhatsAppClient, WhatsAppError } from '@influcon/providers';
+import { TelegramClient, TelegramError, WhatsAppClient, WhatsAppError } from '@influcon/providers';
 import { canSend, openEnvelope } from '@influcon/shared';
 import { and, eq } from 'drizzle-orm';
 import type { Job } from 'bullmq';
@@ -43,6 +43,8 @@ export interface OutboundDeps {
     phoneNumberId: string;
     accessToken: string;
   }) => Pick<WhatsAppClient, 'sendText' | 'sendTemplate'>;
+  /** Injected in tests. */
+  readonly makeTelegramClient?: (options: { botToken: string }) => Pick<TelegramClient, 'sendText'>;
 }
 
 export function createOutboundProcessor(deps: OutboundDeps) {
@@ -69,12 +71,36 @@ export function createOutboundProcessor(deps: OutboundDeps) {
       return;
     }
 
-    if (prepared.channelKind !== 'whatsapp') {
+    if (prepared.channelKind === 'web_widget') {
       // The website widget has no outbound provider: the visitor's browser
       // polls for the reply, so writing the row was the delivery.
       await withTenant(db, ctx, async (tx) => {
         await markSent(tx, messageId, null);
       });
+      return;
+    }
+
+    if (prepared.channelKind === 'telegram') {
+      // Telegram has no 24-hour service window, so the canSend check further
+      // down does not apply: a bot may reply in any chat that wrote to it.
+      await sendViaTelegram(db, ctx, deps, prepared, messageId, log);
+      return;
+    }
+
+    if (prepared.channelKind !== 'whatsapp') {
+      // A channel kind nothing here can deliver. Marked failed rather than
+      // sent: claiming delivery for a message that never left would show a
+      // colleague a reply the customer never received, which is worse than
+      // an error they can see in the inbox.
+      await withTenant(db, ctx, async (tx) => {
+        await markFailed(
+          tx,
+          messageId,
+          'unsupported_channel',
+          `No outbound provider for ${prepared.channelKind}`,
+        );
+      });
+      log.error({ kind: prepared.channelKind }, 'No outbound provider for this channel');
       return;
     }
 
@@ -169,6 +195,84 @@ export function createOutboundProcessor(deps: OutboundDeps) {
   };
 }
 
+/**
+ * Deliver one message through a Telegram bot.
+ *
+ * Kept apart from the WhatsApp path rather than folded into it: the two
+ * providers disagree about nearly everything that matters here — Telegram
+ * addresses a chat id, not a phone number, has no templates, and has no
+ * service window — so one shared send body would be three nested ifs.
+ */
+async function sendViaTelegram(
+  db: Database,
+  ctx: Parameters<typeof withTenant>[1],
+  deps: OutboundDeps,
+  prepared: Prepared,
+  messageId: string,
+  log: Logger,
+): Promise<void> {
+  if (!prepared.telegramChatId) {
+    await withTenant(db, ctx, async (tx) => {
+      await markFailed(
+        tx,
+        messageId,
+        'no_chat_id',
+        'This contact has no Telegram chat to reply in',
+      );
+    });
+    log.error('Telegram contact has no chat id');
+    return;
+  }
+
+  const botToken = openChannelToken(prepared, deps.keys, log);
+
+  if (!botToken) {
+    await withTenant(db, ctx, async (tx) => {
+      await markFailed(
+        tx,
+        messageId,
+        'channel_disconnected',
+        'The channel has no usable credentials',
+      );
+    });
+    log.error({ channelId: prepared.channelId }, 'Telegram channel has no usable credentials');
+    return;
+  }
+
+  const client = deps.makeTelegramClient?.({ botToken }) ?? new TelegramClient({ botToken });
+
+  try {
+    const result = await client.sendText(prepared.telegramChatId, prepared.body);
+
+    await withTenant(db, ctx, async (tx) => {
+      await markSent(tx, messageId, result.externalId);
+      await recordChannelSuccess(tx, prepared.channelId);
+    });
+
+    log.info({ externalId: result.externalId }, 'Message sent');
+  } catch (error) {
+    const retryable = error instanceof TelegramError ? error.retryable : true;
+    const code = error instanceof TelegramError ? (error.options.code ?? null) : null;
+    const detail = error instanceof TelegramError ? (error.options.detail ?? null) : null;
+
+    await withTenant(db, ctx, async (tx) => {
+      await bumpAttempts(tx, messageId);
+      await recordChannelFailure(tx, prepared.channelId, detail ?? 'send failed');
+      if (!retryable) {
+        await markFailed(tx, messageId, code ?? 'provider_rejected', detail);
+      }
+    });
+
+    if (retryable) {
+      // Rethrown so BullMQ applies the backoff schedule.
+      log.warn({ err: error, code }, 'Telegram send failed; will retry');
+      throw error;
+    }
+
+    log.error({ err: error, code }, 'Telegram send rejected permanently');
+  }
+}
+
 // --- Database helpers --------------------------------------------------------
 
 interface Prepared {
@@ -178,6 +282,8 @@ interface Prepared {
   /** Still sealed. Opened once, at the moment of sending, and never logged. */
   readonly credentialsEnc: string | null;
   readonly toPhone: string;
+  /** Telegram's address for a contact, in place of a phone number. */
+  readonly telegramChatId: string | null;
   readonly body: string;
   readonly templateName: string | null;
   readonly templateLanguage: string | null;
@@ -195,6 +301,7 @@ async function loadForSend(tx: Database, messageId: string): Promise<Prepared | 
       phoneNumberId: schema.channel.externalAccountId,
       credentialsEnc: schema.channel.credentialsEnc,
       toPhone: schema.contact.phone,
+      telegramChatId: schema.contact.telegramChatId,
       lastCustomerMessageAt: schema.conversation.lastCustomerMessageAt,
       templateName: schema.messageTemplate.name,
       templateLanguage: schema.messageTemplate.language,
@@ -219,6 +326,7 @@ async function loadForSend(tx: Database, messageId: string): Promise<Prepared | 
     phoneNumberId: row.phoneNumberId,
     credentialsEnc: row.credentialsEnc,
     toPhone: row.toPhone ?? '',
+    telegramChatId: row.telegramChatId,
     body: row.body ?? '',
     templateName: row.templateName,
     templateLanguage: row.templateLanguage,

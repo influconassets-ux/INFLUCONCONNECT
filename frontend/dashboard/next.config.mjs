@@ -7,7 +7,16 @@
  */
 
 const isProduction = process.env.NODE_ENV === 'production';
-const apiOrigin = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+/**
+ * The API's own origin, for the connect-src directive.
+ *
+ * Deployed, the browser talks to `/api` on this very origin, which `'self'`
+ * already covers. A bare path is not a valid CSP source expression, so
+ * anything that is not an absolute origin is dropped here rather than
+ * emitted as a directive the browser discards with a console error.
+ */
+const apiBase = process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:4000';
+const apiOrigin = /^https?:\/\//.test(apiBase) ? apiBase : '';
 
 /**
  * Content Security Policy.
@@ -28,7 +37,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self' ${apiOrigin} ${apiOrigin.replace(/^http/, 'ws')}`,
+  `connect-src 'self' ${apiOrigin} ${apiOrigin ? apiOrigin.replace(/^http/, 'ws') : ''}`.trim(),
   "manifest-src 'self'",
   'upgrade-insecure-requests',
 ].join('; ');
@@ -50,12 +59,18 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Opt-in, because a host that builds the app itself does not want it.
+  // Netlify's Next runtime assembles its own server and a standalone
+  // bundle underneath it is at best wasted work. Set the variable when
+  // containerising this app, which is the only case that needs it.
+  ...(process.env.NEXT_OUTPUT_STANDALONE === 'true' ? { output: 'standalone' } : {}),
   // Do not advertise the framework version.
   poweredByHeader: false,
   // A failing type check must fail the build, not warn.
   typescript: { ignoreBuildErrors: false },
   eslint: { ignoreDuringBuilds: false },
-  output: 'standalone',
+  // The shared package ships TypeScript source, so Next compiles it here.
+  transpilePackages: ['@influcon/web'],
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

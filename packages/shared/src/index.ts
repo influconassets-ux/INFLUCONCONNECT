@@ -72,6 +72,8 @@ export {
 export {
   LANGUAGES,
   decideReply,
+  greetingReply,
+  isGreetingOnly,
   detectLanguage,
   riskIn,
   statesAClaim,
@@ -116,3 +118,12 @@ export {
   type ScoredLead,
   type StageMove,
 } from './lead.js';
+
+export {
+  hasErrorReporter,
+  redactSecrets,
+  reportError,
+  setErrorReporter,
+  type ErrorReport,
+  type ErrorReporter,
+} from './reporting.js';

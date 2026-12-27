@@ -1,7 +1,7 @@
 'use client';
 
-import type { Conversation } from '../lib/api';
-import { channelName, displayName, pressureOf, shortSince } from '../lib/time';
+import type { Conversation } from '@influcon/web/api';
+import { channelName, displayName, pressureOf, shortSince } from '@influcon/web/time';
 
 /**
  * The queue.

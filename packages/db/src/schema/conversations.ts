@@ -228,6 +228,14 @@ export const contact = pgTable(
     email: citext('email'),
     /** Opaque reference for an anonymous website visitor (no phone, no email). */
     webRef: text('web_ref'),
+    /**
+     * Telegram's chat id, as text.
+     *
+     * A Telegram user rarely shares a phone number with a bot, so this is
+     * how they are recognised when they write again. Text because the ids
+     * are signed 64-bit and do not survive a JSON round trip as numbers.
+     */
+    telegramChatId: text('telegram_chat_id'),
     name: text('name'),
     language: text('language').notNull().default('en'),
     tags: text('tags')

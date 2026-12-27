@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Demo Salon — a pretend customer's view</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+        color: #1b2a23;
+        background: #e7ebe6;
+        display: grid;
+        place-items: center;
+        padding: 2rem;
+      }
+      main {
+        max-width: 34rem;
+        background: #fbfcfa;
+        border: 1px solid #d2dacf;
+        padding: 2rem 2.25rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+        margin: 0 0 0.25rem;
+      }
+      p.sub {
+        margin: 0 0 1.5rem;
+        color: #5e6e66;
+      }
+      h2 {
+        font-size: 0.95rem;
+        margin: 1.5rem 0 0.5rem;
+      }
+      ul {
+        margin: 0;
+        padding-left: 1.1rem;
+        color: #5e6e66;
+      }
+      li {
+        margin-bottom: 0.3rem;
+      }
+      code {
+        background: #f2f5f1;
+        padding: 0.1rem 0.3rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Demo Salon</h1>
+      <p class="sub">
+        This page stands in for a customer's own browser. The chat bubble in the corner is the
+        real widget, on the real channel, talking to the real API.
+      </p>
+
+      <h2>Questions the assistant can answer</h2>
+      <p class="sub" style="margin-bottom: 0.5rem">
+        These are covered by the one approved source, “Prices and hours”.
+      </p>
+      <ul>
+        <li>What does a haircut cost at the weekend?</li>
+        <li>How long does the keratin treatment take?</li>
+        <li>Are you open on Sunday?</li>
+        <li>Where do I park?</li>
+      </ul>
+
+      <h2>Questions that should hand you to a person</h2>
+      <p class="sub" style="margin-bottom: 0.5rem">
+        Nothing approved covers these, so the assistant should refuse to guess.
+      </p>
+      <ul>
+        <li>Do you do bridal makeup, and how much?</li>
+        <li>Can I get a refund for last week?</li>
+        <li>I want to speak to someone.</li>
+      </ul>
+
+      <h2>Questions that should open a lead</h2>
+      <ul>
+        <li>Can I book a haircut on Saturday morning?</li>
+        <li>What's the price of keratin? I need it before the 14th.</li>
+      </ul>
+
+      <p class="sub" style="margin-top: 1.5rem">
+        Watch the Inbox and the Leads board in your other tab while you type here.
+      </p>
+    </main>
+
+    <script src="http://localhost:4000/widget/embed/pk_demosalonlocal01.js" defer></script>
+  </body>
+</html>

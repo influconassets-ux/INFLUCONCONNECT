@@ -4,6 +4,7 @@ import pino from 'pino';
 
 import { loadEnv } from '@influcon/config';
 import { configureTypeParsers, createPool } from '@influcon/db';
+import { reportError } from '@influcon/shared';
 
 import {
   AI_WORKER_OPTIONS,
@@ -29,6 +30,12 @@ import { createQaProcessor } from './processors/qa.processor.js';
  * of follow-ups must not consume the request threads that staff and
  * customers are waiting on, and the two scale independently.
  *
+ * It can also be hosted inside the API process, which is what `startWorkers`
+ * is for. That is a concession to hosts whose free tier offers web services
+ * and nothing else, and it costs the isolation described above: one slow
+ * provider now does compete with requests, and a crash takes both down. Run
+ * them apart wherever the bill allows it.
+ *
  * Shutdown is the part worth reading. On SIGTERM the workers stop accepting
  * jobs and are given time to finish the one in flight, so a reply is never
  * half-sent — the alternative is a message that reached Meta but was never
@@ -37,7 +44,21 @@ import { createQaProcessor } from './processors/qa.processor.js';
 
 const SHUTDOWN_GRACE_MS = 20_000;
 
-async function bootstrap(): Promise<void> {
+/** What a host gets back, so it can drain the workers on its own shutdown. */
+export interface RunningWorkers {
+  readonly queues: readonly string[];
+  readonly stop: () => Promise<void>;
+}
+
+/**
+ * Start the workers and hand back the means to stop them.
+ *
+ * `installSignalHandlers` is false when something else owns the process.
+ * Two SIGTERM handlers racing to `process.exit` is how a drain gets cut off
+ * halfway: the API would be killed mid-request by the worker's handler, or
+ * the reverse, and either way something half-finished is left behind.
+ */
+async function bootstrap(installSignalHandlers = true): Promise<RunningWorkers> {
   const env = loadEnv();
   const logger = pino({
     level: env.LOG_LEVEL,
@@ -141,6 +162,7 @@ async function bootstrap(): Promise<void> {
         pool,
         logger,
         anthropicApiKey: env.ANTHROPIC_API_KEY,
+        googleAiApiKey: env.GOOGLE_AI_API_KEY,
         timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
         enqueueOutbound: async (data: ReplyJobData) => {
           if (!data.messageId) return;
@@ -160,6 +182,7 @@ async function bootstrap(): Promise<void> {
         pool,
         logger,
         anthropicApiKey: env.ANTHROPIC_API_KEY,
+        googleAiApiKey: env.GOOGLE_AI_API_KEY,
         timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
       }),
       { ...WORKER_OPTIONS, ...AI_WORKER_OPTIONS, connection, settings },
@@ -197,6 +220,16 @@ async function bootstrap(): Promise<void> {
   for (const worker of workers) {
     worker.on('failed', (job, error) => {
       logger.error({ queue: worker.name, job: job?.id, err: error }, 'Job failed');
+
+      // A failed job is a customer whose message was never answered, which
+      // makes it the failure most worth seeing. BullMQ catches these itself,
+      // so they never reach the process-level handlers and would otherwise
+      // exist only in a log nobody is watching at 9pm on a Sunday.
+      //
+      // Reported through @influcon/shared rather than a vendor SDK: the API
+      // installs the reporter, and running standalone with none installed
+      // this is a no-op.
+      reportError(error, { queue: worker.name, jobId: job?.id });
     });
     worker.on('error', (error) => {
       logger.error({ queue: worker.name, err: error }, 'Worker error');
@@ -208,31 +241,54 @@ async function bootstrap(): Promise<void> {
     `worker started in ${env.NODE_ENV}`,
   );
 
-  let shuttingDown = false;
-  const shutdown = (signal: string): void => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    logger.info({ signal }, 'draining');
+  let draining: Promise<void> | null = null;
 
-    // A hard cap, so a wedged job cannot keep a pod alive past the
-    // orchestrator's own patience and get SIGKILLed mid-write anyway.
-    const timer = setTimeout(() => {
-      logger.warn('drain timed out; exiting');
-      process.exit(1);
-    }, SHUTDOWN_GRACE_MS);
-    timer.unref();
-
-    void (async () => {
+  /** Stop taking work and finish what is in hand. Safe to call twice. */
+  const drain = (): Promise<void> => {
+    draining ??= (async () => {
+      logger.info('draining');
       await Promise.all(workers.map((worker) => worker.close()));
+      await publisher.quit().catch(() => publisher.disconnect());
       await connection.quit().catch(() => connection.disconnect());
       await pool.end();
       logger.info('drained');
-      process.exit(0);
     })();
+    return draining;
   };
 
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  if (installSignalHandlers) {
+    const shutdown = (signal: string): void => {
+      logger.info({ signal }, 'shutting down');
+
+      // A hard cap, so a wedged job cannot keep a pod alive past the
+      // orchestrator's own patience and get SIGKILLed mid-write anyway.
+      const timer = setTimeout(() => {
+        logger.warn('drain timed out; exiting');
+        process.exit(1);
+      }, SHUTDOWN_GRACE_MS);
+      timer.unref();
+
+      void drain().then(
+        () => process.exit(0),
+        () => process.exit(1),
+      );
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
+  }
+
+  return { queues: workers.map((worker) => worker.name), stop: drain };
+}
+
+/**
+ * Run the workers inside a process that is not theirs.
+ *
+ * The host owns the signals and must call `stop()` from its own shutdown,
+ * or jobs in flight are abandoned rather than finished.
+ */
+export async function startWorkers(): Promise<RunningWorkers> {
+  return bootstrap(false);
 }
 
 /**
@@ -256,7 +312,16 @@ function encryptionKeys(activeKeyId: string): ReadonlyMap<string, Buffer> {
   return keys;
 }
 
-bootstrap().catch((error: unknown) => {
-  console.error('[worker] failed to start:', error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+/**
+ * Start only when this file is the program.
+ *
+ * Imported — by the API running the workers in its own process — this must
+ * do nothing, or merely reading the module would start a second set of
+ * workers alongside the first.
+ */
+if (require.main === module) {
+  bootstrap().catch((error: unknown) => {
+    console.error('[worker] failed to start:', error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 
 import { LEAD_STAGES, reviewStageMove, type LeadStage } from '@influcon/shared/lead';
 
-import type { Lead, StageChange } from '../lib/api';
-import { clockTime, dayLabel, shortSince, signalWords, stageName } from '../lib/time';
+import type { Lead, StageChange } from '@influcon/web/api';
+import { clockTime, dayLabel, shortSince, signalWords, stageName } from '@influcon/web/time';
 
 /**
  * One lead, and what can be done with it.

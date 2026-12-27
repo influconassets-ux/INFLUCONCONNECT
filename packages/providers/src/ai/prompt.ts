@@ -12,7 +12,7 @@
  * The prompt's job is to make the right answer the easy one.
  */
 
-import type { CompletionRequest } from './types.js';
+import type { CompletionRequest } from './types.ts';
 
 const LANGUAGE_INSTRUCTION: Record<CompletionRequest['language'], string> = {
   en: 'Reply in English.',

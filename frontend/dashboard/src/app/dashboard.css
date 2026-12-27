@@ -1,0 +1,1255 @@
+/* ===========================================================================
+   The customer's dashboard — the screens only this app draws
+
+   Loaded after @influcon/web/base.css, which holds the typefaces, the
+   tokens and every device shared with the console. Everything here belongs
+   to the inbox, the assistant, the pipeline or the channel register, and
+   InfluCon's console has no use for any of it.
+
+   The inbox is the room this product is judged in. It is three columns on a
+   single ivory sheet: who is waiting, what was said, and who they are. The
+   two outer columns are sunk slightly and the middle one is not, so the
+   conversation reads as the thing in front of you and the lists as the
+   furniture either side of it.
+   =========================================================================== */
+
+.columns {
+  display: grid;
+  grid-template-columns: var(--queue-width) minmax(0, 1fr) var(--aside-width);
+  min-height: 0;
+  background: var(--sheet);
+}
+
+/* ===========================================================================
+   The queue — ruled entries with a margin rule for time pressure
+   =========================================================================== */
+
+.queue {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: linear-gradient(90deg, var(--sheet-sunk) 0%, #f6f1e6 100%);
+  border-right: 1px solid var(--rule-strong);
+  box-shadow: inset -6px 0 10px -8px rgb(22 32 28 / 18%);
+}
+
+.queue__filters {
+  display: flex;
+  gap: 0.25rem;
+  padding: var(--gap-2);
+  border-bottom: 1px solid var(--rule);
+}
+
+.filter {
+  padding: 0.3rem 0.75rem;
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  font-weight: 500;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.filter:hover {
+  background: rgb(255 255 255 / 70%);
+  color: var(--ink);
+}
+
+.filter[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--lacquer-mid) 0%, var(--lacquer) 100%);
+  border-color: var(--lacquer-deep);
+  color: #f3f7f4;
+  box-shadow: var(--lift-1);
+}
+
+.queue__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  gap: var(--gap-2);
+  width: 100%;
+  padding: 0.85rem var(--gap-2) 0.85rem 1rem;
+  background: none;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.entry:hover {
+  background: rgb(255 255 255 / 70%);
+}
+
+/*
+ * The open conversation.
+ *
+ * It is not merely tinted: it is lifted to the same plane as the pane it
+ * opened, and the rule between them is cut away, so the queue entry and
+ * the transcript read as one surface rather than two.
+ */
+
+.entry[aria-current='true'] {
+  background: var(--sheet);
+  box-shadow: inset 3px 0 0 var(--brass);
+}
+
+/*
+ * The margin rule. Its presence means somebody is waiting; its weight is
+ * how long. This is the one piece of colour the eye should find first.
+ */
+
+.entry::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: transparent;
+}
+
+.entry[data-pressure='waiting']::before {
+  background: var(--rule-strong);
+}
+
+.entry[data-pressure='late']::before {
+  background: var(--signal);
+  opacity: 0.55;
+}
+
+.entry[data-pressure='overdue']::before {
+  width: 5px;
+  background: var(--signal);
+}
+
+.entry[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0 -1px 0 auto;
+  width: 1px;
+  background: var(--sheet);
+}
+
+.entry__clock {
+  padding-top: 0.1rem;
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.entry[data-pressure='late'] .entry__clock,
+.entry[data-pressure='overdue'] .entry__clock {
+  color: var(--signal);
+  font-weight: 600;
+}
+
+.entry__who {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.entry__name {
+  overflow: hidden;
+  font-family: var(--face-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.entry__channel {
+  color: var(--ink-3);
+  font-size: var(--step--2);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.entry__line {
+  display: -webkit-box;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.entry__marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.mark {
+  padding: 0.1rem 0.45rem;
+  color: var(--ink-2);
+  font-size: var(--step--2);
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  background: var(--sheet-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-1);
+  box-shadow: 0 1px 0 rgb(22 32 28 / 5%);
+}
+
+.mark--held {
+  background: linear-gradient(180deg, var(--lacquer-mid) 0%, var(--lacquer) 100%);
+  border-color: var(--lacquer-deep);
+  color: #eef3ef;
+}
+
+.mark--draft {
+  background: var(--lacquer-tint);
+  border-color: var(--lacquer-edge);
+  color: var(--lacquer);
+}
+
+.mark--alert {
+  background: var(--signal-tint);
+  border-color: #e4bfb3;
+  color: var(--signal);
+}
+
+.queue__empty,
+.pane__empty {
+  max-width: 28rem;
+  padding: var(--gap-4) var(--gap-3);
+  color: var(--ink-2);
+}
+
+.queue__empty p,
+.pane__empty p {
+  margin: 0 0 0.5rem;
+}
+
+/* ===========================================================================
+   The conversation
+   =========================================================================== */
+
+.pane {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  min-height: 0;
+  background: var(--sheet);
+}
+
+.pane--empty {
+  grid-template-rows: 1fr;
+  place-items: center;
+}
+
+.pane__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-2);
+  padding: var(--gap-3) var(--gap-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.pane__name {
+  margin: 0;
+  font-family: var(--face-display);
+  font-size: var(--step-2);
+  font-weight: 600;
+  color: var(--lacquer);
+}
+
+.pane__sub {
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.pane__actions {
+  display: flex;
+  gap: var(--gap-1);
+  margin-left: auto;
+}
+
+/*
+ * The holding band.
+ *
+ * The one loud element in the interface, and the thing this package is
+ * really about: while you hold a conversation the assistant is silent, so
+ * the screen says so continuously, and says when it will stop holding.
+ */
+
+.band {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  padding: 0.6rem var(--gap-3);
+  background: linear-gradient(180deg, var(--lacquer) 0%, var(--lacquer-deep) 100%);
+  color: #eef3ef;
+  font-size: var(--step--1);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+
+.band--sensitive {
+  background: linear-gradient(180deg, var(--signal-bright) 0%, var(--signal) 100%);
+}
+
+.band__text {
+  margin: 0;
+}
+
+.band__countdown {
+  color: rgb(238 243 239 / 72%);
+  font-variant-numeric: tabular-nums;
+}
+
+.band--sensitive .band__countdown {
+  color: #f8e3dc;
+}
+
+.band__spacer {
+  flex: 1;
+}
+
+.act--onband {
+  background: rgb(255 255 255 / 10%);
+  border-color: rgb(255 255 255 / 38%);
+  color: inherit;
+  box-shadow: none;
+}
+
+.act--onband:hover:not(:disabled) {
+  background: rgb(255 255 255 / 18%);
+  border-color: rgb(255 255 255 / 60%);
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-3);
+  min-height: 0;
+  padding: var(--gap-4) var(--gap-3);
+  overflow-y: auto;
+}
+
+/*
+ * A turn.
+ *
+ * Who is speaking is carried by the surface, not by a chat bubble with a
+ * tail. A customer's words sit on the sheet in ink. The assistant's sit on
+ * a tinted ground with a lacquer rule down the left, the way a clerk's
+ * annotation sits beside an entry rather than inside it.
+ */
+
+.turn {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 44rem);
+  gap: var(--gap-3);
+  align-items: baseline;
+}
+
+.turn__by {
+  padding-top: 0.15rem;
+  color: var(--ink-3);
+  font-size: var(--step--2);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  text-align: right;
+}
+
+.turn__said {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.turn--customer .turn__said {
+  padding: var(--gap-2) var(--gap-3);
+  background: var(--sheet-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-2);
+  box-shadow: var(--lift-1);
+  font-weight: 500;
+}
+
+.turn--assistant .turn__by {
+  color: var(--lacquer-mid);
+}
+
+.turn--assistant .turn__said {
+  padding: var(--gap-2) var(--gap-3);
+  background: var(--lacquer-tint);
+  border: 1px solid var(--lacquer-edge);
+  border-left: 3px solid var(--lacquer);
+  border-radius: var(--radius-2);
+  color: #12332c;
+}
+
+.turn--staff .turn__by {
+  color: var(--brass-deep);
+}
+
+.turn--staff .turn__said {
+  padding: var(--gap-2) var(--gap-3);
+  background: var(--brass-tint);
+  border: 1px solid #e8d6b4;
+  border-left: 3px solid var(--brass);
+  border-radius: var(--radius-2);
+}
+
+.turn--system .turn__said {
+  color: var(--ink-3);
+  font-style: italic;
+}
+
+.turn__meta {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.turn__meta--failed {
+  color: var(--signal);
+}
+
+/* --- The proposed reply ---------------------------------------------------- */
+
+.draft {
+  padding: var(--gap-3);
+  background: var(--lacquer-tint);
+  border-top: 2px solid var(--lacquer);
+  border-bottom: 1px solid var(--rule);
+}
+
+.draft__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-2);
+  margin-bottom: var(--gap-2);
+  color: var(--lacquer);
+  font-size: var(--step--2);
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+}
+
+.draft__body {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: var(--gap-2);
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-2);
+  box-shadow: var(--sunk-1);
+  resize: vertical;
+}
+
+.draft__body:focus {
+  background: #fff;
+  border-color: var(--brass);
+  outline: none;
+}
+
+.draft__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  margin-top: var(--gap-2);
+}
+
+.act--assist {
+  background: linear-gradient(180deg, var(--lacquer-mid) 0%, var(--lacquer) 100%);
+  border-color: var(--lacquer-deep);
+  border-bottom-color: #061f1a;
+  color: #f1f6f2;
+}
+
+.act--assist:hover:not(:disabled) {
+  background: linear-gradient(180deg, #236e5f 0%, var(--lacquer-mid) 100%);
+  border-color: var(--lacquer-deep);
+}
+
+/* --- Composing -------------------------------------------------------------- */
+
+.composer {
+  padding: var(--gap-3);
+  background: var(--sheet-sunk);
+  border-top: 1px solid var(--rule-strong);
+  box-shadow: inset 0 6px 10px -10px rgb(22 32 28 / 25%);
+}
+
+.composer__box {
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--gap-2);
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-2);
+  box-shadow: var(--sunk-1);
+  resize: vertical;
+}
+
+.composer__box:focus {
+  background: #fff;
+  border-color: var(--brass);
+  outline: none;
+}
+
+.composer__box:disabled {
+  background: var(--sheet-sunk);
+  color: var(--ink-3);
+  box-shadow: none;
+}
+
+.composer__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  margin-top: var(--gap-2);
+}
+
+.composer__window {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.composer__window--closing {
+  color: var(--signal);
+  font-weight: 600;
+}
+
+.composer__shut {
+  position: relative;
+  margin-bottom: var(--gap-2);
+  padding: var(--gap-2) var(--gap-3);
+  background: var(--signal-tint);
+  border: 1px solid #e9c7bc;
+  border-left: 3px solid var(--signal);
+  border-radius: var(--radius-2);
+  font-size: var(--step--1);
+}
+
+.composer__shut p {
+  margin: 0 0 0.25rem;
+}
+
+.composer__shut p:last-child {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* ===========================================================================
+   Who they are, and notes
+   =========================================================================== */
+
+.aside {
+  min-height: 0;
+  padding: var(--gap-3);
+  overflow-y: auto;
+  background: linear-gradient(270deg, var(--sheet-sunk) 0%, #f6f1e6 100%);
+  border-left: 1px solid var(--rule-strong);
+  box-shadow: inset 6px 0 10px -8px rgb(22 32 28 / 18%);
+}
+
+.aside__section + .aside__section {
+  margin-top: var(--gap-4);
+}
+
+.aside__title {
+  margin: 0 0 var(--gap-2);
+  font-family: var(--face-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+  color: var(--lacquer);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem var(--gap-2);
+  margin: 0;
+  font-size: var(--step--1);
+}
+
+.facts dt {
+  color: var(--ink-3);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.notes {
+  margin: 0 0 var(--gap-2);
+  padding: 0;
+  list-style: none;
+}
+
+.note {
+  padding: var(--gap-2) 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--step--1);
+}
+
+.note:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.note__when {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--ink-3);
+}
+
+.note__reason {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--ink-2);
+}
+
+.note__box {
+  width: 100%;
+  min-height: 3rem;
+  padding: var(--gap-2);
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-2);
+  box-shadow: var(--sunk-1);
+  font-size: var(--step--1);
+  resize: vertical;
+}
+
+/* ===========================================================================
+   Alerts
+   =========================================================================== */
+
+.alerts {
+  border-bottom: 1px solid var(--rule);
+}
+
+.alert {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-2);
+  padding: 0.55rem var(--gap-3);
+  background: var(--signal-tint);
+  border-left: 4px solid var(--signal);
+  font-size: var(--step--1);
+}
+
+.alert + .alert {
+  border-top: 1px solid rgb(176 56 31 / 18%);
+}
+
+.alert__spacer {
+  flex: 1;
+}
+
+/* ===========================================================================
+   Settings, on the assistant and channel screens
+   =========================================================================== */
+
+.setting {
+  padding: var(--gap-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.setting__label {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-family: var(--face-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* In a queue strip a ghosted tab is right; in a two-way choice it reads as
+   plain text and the setting looks like it has only one option. Here the
+   option not taken keeps a shape you can see you could press. */
+
+.setting__row .filter[aria-pressed='false'] {
+  background: linear-gradient(180deg, var(--sheet-raised) 0%, var(--sheet-sunk) 100%);
+  border-color: var(--rule-strong);
+  box-shadow: var(--lift-1);
+}
+
+.setting__row .filter[aria-pressed='false']:disabled {
+  color: var(--ink-3);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* A quantity is three characters wide. Stretched across the sheet it reads as
+   a text box somebody forgot to size. */
+
+.setting input[type='number'] {
+  width: 6rem;
+}
+
+.adder__tabs {
+  display: flex;
+  gap: var(--gap-1);
+  margin-bottom: var(--gap-3);
+}
+
+.state--rejected,
+.state--archived {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+.state--pending {
+  color: var(--ink-3);
+}
+
+/* The locked switch: auto-send before the test has been passed. */
+
+.locked {
+  margin: var(--gap-1) 0 0;
+  padding: var(--gap-2) var(--gap-3);
+  background: var(--signal-tint);
+  border: 1px solid #e9c7bc;
+  border-left: 4px solid var(--signal);
+  border-radius: var(--radius-2);
+  font-size: var(--step--1);
+}
+
+/* --- The 50-question test ------------------------------------------------ */
+
+.tally {
+  display: flex;
+  gap: var(--gap-4);
+  padding: var(--gap-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.tally__figure {
+  display: block;
+  font-family: var(--face-display);
+  font-size: var(--step-3);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.tally__label {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--step--2);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+}
+
+.tally__figure--good {
+  color: var(--lacquer-mid);
+}
+
+.tally__figure--bad {
+  color: var(--signal);
+}
+
+/* One answered question, waiting for a verdict. */
+
+.item {
+  padding: var(--gap-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.item__q {
+  margin: 0 0 var(--gap-2);
+  font-family: var(--face-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.item__a {
+  margin: 0 0 var(--gap-2);
+  padding: var(--gap-2) var(--gap-3);
+  background: var(--lacquer-tint);
+  border-left: 3px solid var(--lacquer);
+  border-radius: 0 var(--radius-2) var(--radius-2) 0;
+  color: #12332c;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.item__a--none {
+  background: var(--sheet-sunk);
+  border-left-color: var(--rule-strong);
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.item__meta {
+  margin: 0 0 var(--gap-2);
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.item__verdicts {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-1);
+}
+
+.item__judged {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.verdict[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--lacquer-mid) 0%, var(--lacquer) 100%);
+  border-color: var(--lacquer-deep);
+  color: #f1f6f2;
+}
+
+.verdict--unsafe[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--signal-bright) 0%, var(--signal) 100%);
+  border-color: #8a2c18;
+  color: #fff;
+}
+
+/* --- Extracted passages, shown before approval -------------------------- */
+
+.passages {
+  max-height: 24rem;
+  margin-top: var(--gap-2);
+  padding: var(--gap-3);
+  overflow-y: auto;
+  background: var(--sheet-sunk);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-2);
+  box-shadow: var(--sunk-1);
+}
+
+.passage + .passage {
+  margin-top: var(--gap-3);
+  padding-top: var(--gap-3);
+  border-top: 1px solid var(--rule);
+}
+
+.passage p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.passage__where {
+  color: var(--ink-3);
+  font-size: var(--step--2);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+}
+
+/* ===========================================================================
+   The pipeline — the same ruled line, in five columns
+
+   The queue is one column of a register. A pipeline is the same book with
+   the page turned sideways: five columns, and a line that moves across
+   them as the work progresses. Nothing here is a card, and the margin rule
+   keeps the job it has in the queue — it marks what to deal with first.
+   There it measures waiting; here it measures how warm the lead is.
+   =========================================================================== */
+
+.columns--board {
+  grid-template-columns: minmax(0, 1fr) var(--aside-width);
+}
+
+/*
+ * The aside holds whatever you have opened, so until you open something it is
+ * a column of nothing. Reading its width back into the board keeps the work
+ * filling the desk instead of stopping short of a bare strip.
+ */
+
+.columns--board:not([data-reading='true']) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.columns:not(.columns--board):not([data-reading='true']) {
+  grid-template-columns: var(--queue-width) minmax(0, 1fr);
+}
+
+/* The inbox still renders an empty aside as a placeholder. With the third
+   track gone it has nowhere to sit and starts a second row, which cut the
+   queue off halfway down the screen. */
+
+.columns:not([data-reading='true']) > .aside[aria-hidden='true'] {
+  display: none;
+}
+
+.spread {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(14rem, 1fr);
+  min-height: 0;
+  overflow-x: auto;
+  background: var(--sheet);
+}
+
+.spread__note {
+  max-width: 30rem;
+  padding: var(--gap-4) var(--gap-3);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.ledger {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--rule);
+}
+
+.ledger:last-child {
+  border-right: 0;
+}
+
+/*
+ * The heading stays put while the column scrolls, because a column of
+ * names means nothing once you have lost sight of which stage they are in.
+ */
+
+.ledger__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  margin: 0;
+  padding: 0.75rem var(--gap-2) 0.6rem 1rem;
+  background: linear-gradient(180deg, var(--sheet) 0%, var(--sheet-sunk) 100%);
+  border-bottom: 1px solid var(--rule-strong);
+  color: var(--lacquer);
+  font-size: var(--step--2);
+  font-weight: 700;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.07em;
+}
+
+.ledger__count {
+  color: var(--ink-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ledger__empty,
+.ledger__more {
+  margin: 0;
+  padding: 0.7rem var(--gap-2) 0.7rem 1rem;
+  color: var(--ink-3);
+  font-size: var(--step--1);
+  border-top: 1px solid var(--rule);
+}
+
+/* One lead: a ruled line, built like .entry and read the same way. */
+
+.line {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.75rem var(--gap-2) 0.75rem 1rem;
+  background: none;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.line:hover {
+  background: rgb(255 255 255 / 70%);
+}
+
+.line[aria-current='true'] {
+  background: var(--brass-tint);
+  box-shadow: inset 3px 0 0 var(--brass);
+}
+
+.line::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: transparent;
+}
+
+/* Hot earns the full signal rule, the same weight as an overdue reply. */
+
+.line[data-score='hot']::before {
+  width: 5px;
+  background: var(--signal);
+}
+
+.line[data-score='warm']::before {
+  background: var(--rule-strong);
+}
+
+.line__who {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-2);
+}
+
+.line__name {
+  font-family: var(--face-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.line__when {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.line__need {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.line__marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.15rem;
+}
+
+.mark[data-score='hot'] {
+  background: var(--signal-tint);
+  border-color: #e4bfb3;
+  color: var(--signal);
+}
+
+/* ---- The lead itself ---------------------------------------------------- */
+
+.lead__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  margin-bottom: var(--gap-2);
+}
+
+.lead__score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-2);
+  margin: 0 0 0.4rem;
+  font-family: var(--face-display);
+  font-size: var(--step-3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+
+.lead__score[data-score='hot'] {
+  color: var(--signal);
+}
+
+.lead__weight {
+  color: var(--ink-3);
+  font-family: var(--face);
+  font-size: var(--step--1);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.lead__reason {
+  margin: 0 0 var(--gap-2);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.signals {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+
+.signal {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--step--1);
+}
+
+.signal__what {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  color: var(--ink);
+}
+
+.signal__weight {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The customer's own words, carried so a score can be checked rather than
+ * believed. Set in the ink people write in, indented like a quotation in
+ * the margin of the book.
+ */
+
+.signal__quote {
+  display: block;
+  margin-top: 0.2rem;
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--brass);
+  color: var(--ink-2);
+}
+
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: var(--gap-2);
+}
+
+/* A refusal is not an error: it is the book explaining itself. */
+
+.lead__refusal {
+  margin: 0;
+  padding: var(--gap-2);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--rule-strong);
+  border-radius: 0 var(--radius-2) var(--radius-2) 0;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.lead__why {
+  margin: 0 0 0.4rem;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+/* The one line that goes on the customer's website. Selectable, wrapping,
+   and deliberately plain — it is going to be copied into another system. */
+
+.snippet {
+  margin: var(--gap-1) 0 0;
+  padding: var(--gap-2) var(--gap-3);
+  background: #10302a;
+  border-radius: var(--radius-2);
+  box-shadow: var(--sunk-1);
+  color: #d7e5dd;
+  font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--step--1);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+/* BotFather's four steps. Numbered because they genuinely are a sequence
+   and must be done in order — not as decoration. */
+
+.steps {
+  max-width: 34rem;
+  margin: 0 0 var(--gap-3);
+  padding-left: 1.3rem;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.steps li + li {
+  margin-top: 0.35rem;
+}
+
+.steps strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ===========================================================================
+   Narrowing
+   =========================================================================== */
+
+@media (max-width: 68rem) {
+  .aside {
+    display: none;
+  }
+
+  /*
+   * The inbox hides its aside here because a conversation can be read
+   * without it. The board cannot: the pane is where a lead is moved, and
+   * where the score explains itself. It stays.
+   */
+
+  .columns--board .aside {
+    display: block;
+  }
+}
+
+@media (max-width: 48rem) {
+  /* One thing at a time: the queue, or the conversation you opened. */
+
+  .columns[data-reading='true'] .queue {
+    display: none;
+  }
+
+  .columns[data-reading='false'] .pane {
+    display: none;
+  }
+
+  .turn {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+
+  .turn__by {
+    text-align: left;
+  }
+
+  .columns--board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One thing at a time: the board, or the lead you opened. */
+
+  .columns--board[data-reading='true'] .spread {
+    display: none;
+  }
+
+  .columns--board[data-reading='false'] .aside {
+    display: none;
+  }
+}

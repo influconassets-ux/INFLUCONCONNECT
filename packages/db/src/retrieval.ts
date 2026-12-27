@@ -77,6 +77,132 @@ export const DEFAULT_RETRIEVAL_LIMIT = 5;
  */
 export const DEFAULT_MIN_SCORE = 0.08;
 
+/**
+ * Words the loose query ignores.
+ *
+ * The 'simple' text configuration is used deliberately, so that Hindi and
+ * Hinglish are indexed as written rather than stemmed by English rules.
+ * The cost is that 'simple' also removes no stopwords — and the loose
+ * query ORs every word of the question together.
+ *
+ * So "what is the price of keratin?" matched "what", "is", "the" and "of"
+ * against every passage in the workspace, and a page about parking
+ * outranked the keratin prices, which fell past the result limit and was
+ * never shown to the model. The assistant then had ten passages of
+ * approved content in front of it and still could not say what a keratin
+ * treatment costs.
+ *
+ * These words carry no signal about which passage answers a question:
+ * they appear in nearly all of them. Dropping them from the loose query
+ * only -- the strict query and the trigram term are untouched -- leaves
+ * the words that actually discriminate. Hinglish function words are here
+ * for the same reason, since 'simple' will not strip them either.
+ */
+export const LOOSE_STOPWORDS: readonly string[] = [
+  // English. Two-letter words are here because the length filter above
+  // keeps anything longer than one character.
+  'is',
+  'of',
+  'to',
+  'at',
+  'in',
+  'on',
+  'it',
+  'do',
+  'my',
+  'me',
+  'we',
+  'us',
+  'or',
+  'be',
+  'by',
+  'if',
+  'as',
+  'an',
+  'so',
+  'am',
+  'the',
+  'and',
+  'for',
+  'are',
+  'you',
+  'your',
+  'our',
+  'can',
+  'will',
+  'does',
+  'did',
+  'has',
+  'have',
+  'had',
+  'was',
+  'were',
+  'what',
+  'which',
+  'who',
+  'this',
+  'that',
+  'there',
+  'here',
+  'with',
+  'from',
+  'about',
+  'into',
+  'any',
+  'all',
+  'also',
+  'but',
+  'not',
+  'please',
+  'tell',
+  'know',
+  'want',
+  'need',
+  'give',
+  'get',
+  'got',
+  'would',
+  'could',
+  'should',
+  'shall',
+  'may',
+  'much',
+  'many',
+  'some',
+  'they',
+  'them',
+  'his',
+  'her',
+  'its',
+  'out',
+  // Hinglish, which 'simple' will not strip either
+  'hai',
+  'hain',
+  'kya',
+  'aap',
+  'aapka',
+  'aapke',
+  'mujhe',
+  'mera',
+  'meri',
+  'hum',
+  'main',
+  'bhi',
+  'nahi',
+  'nahin',
+  'karte',
+  'karta',
+  'karna',
+  'kaise',
+  'kaisa',
+  'kitna',
+  'kitne',
+  'kab',
+  'kahan',
+  'koi',
+  'ek',
+];
+
 export async function retrieveApproved(
   tx: Database,
   question: string,
@@ -116,6 +242,11 @@ export async function retrieveApproved(
                        )
                      ) AS w
                WHERE length(w) > 1
+                 -- Passed as one delimited string and split in SQL: an
+                 -- array bound through the query builder arrives as a
+                 -- record, which cannot be cast to text[]. The list is a
+                 -- constant in this file and holds no commas.
+                 AND NOT (w = ANY (string_to_array(${LOOSE_STOPWORDS.join(',')}, ',')))
             ),
             ' or '
           )

@@ -72,6 +72,33 @@ export const QUEUE_OPTIONS: Omit<QueueOptions, 'connection'> = {
   defaultJobOptions: DEFAULT_JOB_OPTIONS,
 };
 
+/**
+ * How long a worker's blocking read waits before looping, and how often it
+ * checks for jobs whose worker died.
+ *
+ * Both are read from the environment because they are not really performance
+ * settings — they are the bill. An idle BullMQ worker is not idle in Redis:
+ * at the default five-second drain, six workers re-issue their blocking read
+ * about three million times a month, which exhausts a metered Redis (Upstash's
+ * free tier allows roughly 500,000 commands) without a single customer having
+ * written anything.
+ *
+ * Raising the drain does NOT make jobs slower to pick up. The read is
+ * blocking: a job pushed onto the queue wakes it immediately. The drain only
+ * governs how often the loop wakes up to find nothing there.
+ *
+ * The stall interval is a genuine trade-off and is treated as one. Raising it
+ * means a job whose machine died waits that much longer to be reclaimed, so a
+ * customer waits that much longer for their answer. Raise it to save money
+ * only where a crash is rare and a slow recovery is survivable.
+ */
+const seconds = (name: string, fallback: number): number => {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
 export const WORKER_OPTIONS: Omit<WorkerOptions, 'connection'> = {
   // Modest by default; tuned per queue once the pilot gives real numbers.
   concurrency: 5,
@@ -81,8 +108,9 @@ export const WORKER_OPTIONS: Omit<WorkerOptions, 'connection'> = {
    * (System Design section 19).
    */
   limiter: { max: 50, duration: 1_000 },
+  drainDelay: seconds('QUEUE_DRAIN_DELAY_SECONDS', 5),
   // A job whose worker dies is reclaimed after this stall window.
-  stalledInterval: 30_000,
+  stalledInterval: seconds('QUEUE_STALLED_INTERVAL_SECONDS', 30) * 1_000,
   maxStalledCount: 2,
 };
 

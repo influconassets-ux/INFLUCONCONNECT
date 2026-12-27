@@ -1,4 +1,4 @@
-import type { ChatProvider, Completion, CompletionRequest } from './types.js';
+import type { ChatProvider, Completion, CompletionRequest } from './types.ts';
 
 /**
  * An answer built out of the approved content itself, with no model at all.

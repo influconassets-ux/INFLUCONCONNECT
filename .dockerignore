@@ -1,0 +1,24 @@
+# Everything the image does not need, and some things it must never have.
+#
+# .env is first on purpose. The build copies whole directories, and a secrets
+# file baked into a layer stays in that layer even if a later step deletes it.
+
+.env
+.env.*
+!.env.example
+
+.git
+.github
+.husky
+
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+
+docs
+infra/postgres/data
+coverage
+**/*.log
+**/*.tsbuildinfo

@@ -9,7 +9,24 @@
 
 import type { LeadScore, LeadSignal, LeadStage } from '@influcon/shared/lead';
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+/**
+ * Where the browser sends these calls.
+ *
+ * Deployed, this is a path on the app's own origin (`/api`), served by the
+ * route handler that proxies to the API. That is not indirection for its own
+ * sake: the session cookie is `SameSite=Lax`, so it is only ever sent to the
+ * site that set it, and a dashboard that called the API on another host
+ * would be signed out on the very next request.
+ *
+ * Locally it is left unset and points straight at the API, because
+ * `localhost:3000` and `localhost:4000` are the same site — a difference of
+ * port is not a difference of site, so the cookie travels there already.
+ *
+ * This is deliberately NOT `NEXT_PUBLIC_API_URL`. That one is the API's real
+ * public origin, which the widget snippet needs, because the snippet runs on
+ * the customer's own website where a path of ours means nothing.
+ */
+const BASE = process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:4000';
 
 export class ApiError extends Error {
   constructor(
@@ -286,4 +303,110 @@ export interface StageChange {
   movedByName: string | null;
   reason: string | null;
   movedAt: string;
+}
+
+// --- Channels (work package 1.2) --------------------------------------------
+
+/**
+ * A way in, as the setup screen is allowed to see it.
+ *
+ * There is no token here and no route that returns one. Once a channel's
+ * credentials are set they can be replaced, never read back, so this view is
+ * the whole of what the dashboard ever knows about them.
+ */
+export interface Channel {
+  id: string;
+  kind: string;
+  displayName: string | null;
+  externalAccountId: string;
+  status: string;
+  widgetPublicKey: string | null;
+  allowedOrigins: string[];
+  hasCredentials: boolean;
+  lastInboundAt: string | null;
+  lastOutboundAt: string | null;
+  lastHealthyAt: string | null;
+  failureStreak: number;
+  lastError: string | null;
+}
+
+// --- InfluCon's own operations (requirement IN-04) --------------------------
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  ownerEmail: string | null;
+  ownerName: string | null;
+  userCount: number;
+  channelCount: number;
+  conversationCount: number;
+  lastMessageAt: string | null;
+  createdAt: string;
+}
+
+/**
+ * What provisioning returns, once.
+ *
+ * `temporaryPassword` arrives in this response and in no other. There is no
+ * route that reads it back, so if the operator closes the screen without
+ * passing it on, the only way forward is to issue a new one.
+ */
+export interface ProvisionedWorkspace {
+  workspaceId: string;
+  slug: string;
+  ownerEmail: string;
+  temporaryPassword: string;
+}
+
+export interface QueueDepth {
+  name: string;
+  waiting: number;
+  active: number;
+  delayed: number;
+  failed: number;
+}
+
+export interface PlatformHealth {
+  workspacesActive: number;
+  workspacesSuspended: number;
+  channelsTotal: number;
+  channelsInError: number;
+  channelsDisconnected: number;
+  messages24h: number;
+  replies24h: number;
+  failedSends24h: number;
+  webhooksFailed24h: number;
+  conversationsWaiting: number;
+  oldestWaitMinutes: number;
+  /** Null when Redis could not be reached. Not zero — that would be a lie. */
+  queues: QueueDepth[] | null;
+}
+
+export interface UsageRow {
+  workspaceId: string;
+  name: string;
+  slug: string;
+  status: string;
+  inbound: number;
+  aiReplies: number;
+  staffReplies: number;
+  modelCalls: number;
+  conversations: number;
+  activeChannels: number;
+}
+
+export interface SupportGrant {
+  id: string;
+  workspaceId: string;
+  workspaceName: string;
+  grantedByName: string;
+  grantedToId: string;
+  grantedToName: string;
+  reason: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  createdAt: string;
+  live: boolean;
 }

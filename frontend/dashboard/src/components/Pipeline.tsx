@@ -2,8 +2,8 @@
 
 import type { LeadStage } from '@influcon/shared/lead';
 
-import type { Lead, LeadColumn } from '../lib/api';
-import { shortSince, stageName } from '../lib/time';
+import type { Lead, LeadColumn } from '@influcon/web/api';
+import { shortSince, stageName } from '@influcon/web/time';
 
 /**
  * The pipeline, as the enquiry book it replaces.

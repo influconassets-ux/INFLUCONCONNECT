@@ -14,6 +14,7 @@
     "@influcon/db": "workspace:*",
     "@influcon/providers": "workspace:*",
     "@influcon/shared": "workspace:*",
+    "@opentelemetry/api": "1.10.0",
     "bullmq": "^5.34.5",
     "drizzle-orm": "^0.45.4",
     "ioredis": "^5.4.2",
@@ -24,5 +25,14 @@
     "@types/node": "^22.10.2",
     "@types/pg": "^8.23.1",
     "typescript": "^5.7.2"
+  },
+  "main": "./dist/main.js",
+  "types": "./dist/main.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/main.d.ts",
+      "require": "./dist/main.js",
+      "default": "./dist/main.js"
+    }
   }
 }

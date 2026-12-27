@@ -15,7 +15,7 @@ import {
   type Note,
   type TranscriptMessage,
   type WindowStatus,
-} from '../../lib/api';
+} from '@influcon/web/api';
 import { Aside } from '../../components/Aside';
 import { ConversationPane } from '../../components/Conversation';
 import { Queue, type Filter } from '../../components/Queue';
@@ -258,6 +258,15 @@ export default function InboxPage() {
           }}
         >
           Leads
+        </button>
+        <button
+          type="button"
+          className="linkish masthead__where"
+          onClick={() => {
+            router.push('/channels');
+          }}
+        >
+          Channels
         </button>
         <span className="masthead__spacer" />
         {me ? <span className="masthead__who">{me.name}</span> : null}

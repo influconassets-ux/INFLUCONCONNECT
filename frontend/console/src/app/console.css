@@ -1,0 +1,207 @@
+/* ===========================================================================
+   InfluCon's console — the screens only the vendor sees
+
+   Loaded after @influcon/web/base.css. Same materials as the customer's
+   dashboard: an operator who knows the inbox can read the console on sight,
+   and a second visual language would be two things to maintain and one more
+   to learn.
+
+   One thing is deliberately different. The console's fascia is darker than
+   the dashboard's and carries no brass, because an operator holding a
+   support grant can see into somebody else's business and should never be
+   in any doubt about which side of the product they are looking at. The
+   difference is felt before it is read.
+   =========================================================================== */
+
+.masthead--console {
+  background: linear-gradient(180deg, #0d2420 0%, #061613 100%);
+}
+
+/* Steel rather than brass. The customer's app is the one with the warm
+   metal on it; this one is the workshop behind the shop. */
+
+.masthead--console::after {
+  background: linear-gradient(90deg, #3c4f49 0%, #7d918a 30%, #566862 70%, #2a3a35 100%);
+}
+
+/* Set apart from the product name rather than merged with it: this is
+   InfluCon Connect seen from the vendor's side, not a different product. */
+
+.masthead__role {
+  color: rgb(238 243 239 / 55%);
+  font-family: var(--face);
+  font-size: var(--step--1);
+  font-weight: 500;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.08em;
+}
+
+/* ===========================================================================
+   The handover card — the one thing on the platform shown exactly once
+
+   Everything else in this product can be fetched again. A new owner's first
+   password cannot: it is hashed on the way into the database and the
+   plaintext exists only in the response that created it. So it gets the
+   top of the screen and a surface of its own rather than a toast, and it
+   does not disappear on a timer while somebody reaches for a pen.
+   =========================================================================== */
+
+.handover {
+  position: relative;
+  margin-bottom: var(--gap-4);
+  padding: var(--gap-4);
+  background: linear-gradient(180deg, var(--sheet-raised) 0%, var(--brass-tint) 100%);
+  border: 1px solid #e3cfa6;
+  border-radius: var(--radius-3);
+  box-shadow: var(--lift-2);
+}
+
+/* The brass edge marks it as the one thing here you must act on now. */
+
+.handover::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--brass-deep) 0%,
+    var(--brass-bright) 30%,
+    var(--brass) 70%,
+    var(--brass-deep) 100%
+  );
+  border-radius: var(--radius-3) var(--radius-3) 0 0;
+}
+
+.handover__title {
+  margin: 0 0 var(--gap-1);
+  font-family: var(--face-display);
+  font-size: var(--step-2);
+  font-weight: 600;
+  color: var(--lacquer);
+}
+
+.handover__why {
+  max-width: 44ch;
+  margin: 0 0 var(--gap-3);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.handover__pair {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.45rem var(--gap-3);
+  margin: 0 0 var(--gap-3);
+}
+
+.handover__pair dt {
+  color: var(--ink-3);
+  font-size: var(--step--2);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+}
+
+.handover__pair dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Set large, monospaced and selectable: it is going to be read down a phone
+   line or copied, and a mistyped character is a support call on the
+   customer's first day. The alphabet already avoids 0/O and 1/l/I; a face
+   with unmistakable figures finishes the job. */
+
+.handover__secret {
+  padding: 0.3rem 0.6rem;
+  background: #10302a;
+  border-radius: var(--radius-2);
+  color: #ead9b6;
+  font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--step-1);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  user-select: all;
+}
+
+/* ===========================================================================
+   Gauges: a figure and what it counts
+
+   These exist nowhere on the customer's side, because no salon owner needs
+   a queue depth. Set in the display face at a size that can be read from a
+   standing position, on a sunk panel so a row of them reads as an
+   instrument cluster rather than as six unrelated numbers.
+   =========================================================================== */
+
+.gauges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-4);
+  margin-bottom: var(--gap-4);
+  padding: var(--gap-3) var(--gap-4);
+  background: var(--sheet-sunk);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-3);
+  box-shadow: var(--sunk-1);
+}
+
+.gauge {
+  min-width: 7rem;
+}
+
+.gauge__figure {
+  display: block;
+  font-family: var(--face-display);
+  font-size: var(--step-4);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  color: var(--lacquer);
+}
+
+/* A figure that should be zero and is not. The only red on a healthy
+   platform's health screen, which is what makes it worth looking at. */
+
+.gauge__figure--bad {
+  color: var(--signal);
+}
+
+.gauge__unit {
+  color: var(--ink-2);
+  font-family: var(--face);
+  font-size: var(--step-0);
+  font-weight: 500;
+}
+
+.gauge__label {
+  display: block;
+  max-width: 9rem;
+  margin-top: 0.25rem;
+  color: var(--ink-3);
+  font-size: var(--step--2);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+}
+
+/* --- The owner's own words, on a support grant ------------------------- */
+
+.grant__reason {
+  display: block;
+  max-width: 44ch;
+  margin: 0.3rem 0;
+  padding-left: var(--gap-2);
+  border-left: 2px solid var(--brass);
+  color: var(--ink);
+}
+
+@media (max-width: 48rem) {
+  .gauges {
+    gap: var(--gap-3);
+    padding: var(--gap-3);
+  }
+
+  .gauge {
+    min-width: 5.5rem;
+  }
+}

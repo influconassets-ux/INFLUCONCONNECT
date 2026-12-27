@@ -1,0 +1,829 @@
+/* ===========================================================================
+   InfluCon Connect — the design system: Lacquer & Brass
+
+   Shared by every app that shows this product's face: the customer's
+   dashboard and InfluCon's console. It holds the typefaces, the tokens, the
+   reset, and the devices both use — the shell, the masthead, the ruled row,
+   the button, the field, the status word, the sign-in sheet.
+
+   What it deliberately does not hold is anything one screen invented. The
+   inbox's queue, the pipeline's columns and the console's gauges each live
+   with the app that draws them, so a change to one cannot quietly reach the
+   other.
+
+   ---------------------------------------------------------------------------
+   THE IDEA
+
+   This is the front desk of a salon, a clinic, a gym. Not an analytics
+   product and not a chat app — the counter where someone stands between
+   other work, glances down, answers a customer, and puts it down again.
+
+   So the room is built from the materials that counter is actually made of:
+   a lacquered teal fascia with a brass line under it, the way a painted
+   shopfront carries a brass nameplate; an ivory working sheet lifted off a
+   darker desk; and controls with enough physical weight that a thumb knows
+   where they are.
+
+   Depth here is structural, never decoration. A surface is raised because
+   you act on it, or sunk because you type into it. Nothing floats for
+   effect, there are no gradients standing in for ideas, and every shadow
+   has a light source in the same place: slightly above, slightly in front.
+
+   Colour carries meaning and nothing else:
+     lacquer  the business itself, and the assistant speaking for it
+     brass    something you can act on
+     signal   someone is waiting, or something is wrong
+     ink      a person's own words
+
+   ---------------------------------------------------------------------------
+   THE TYPE
+
+   Three faces, all served from this origin. The content security policy is
+   `font-src 'self'`, which forbids a CDN but not a file we ship ourselves —
+   so the product is no longer stuck with whatever face the operating system
+   happened to supply.
+
+     Faustina   the voice of the business: names, titles, figures. A warm
+                serif with enough contrast to carry a heading at rest.
+     Archivo    the voice of the interface: labels, controls, timestamps.
+                Grotesque, tightly fitted, with real tabular figures — a
+                column of prices has to line up.
+     Noto Sans  Devanagari, because the product sets Hindi and Hinglish as
+     Devanagari readily as English and tofu is not an option.
+   =========================================================================== */
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/archivo-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Faustina';
+  src: url('/fonts/faustina-latin.woff2') format('woff2');
+  font-weight: 500 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Devanagari';
+  src: url('/fonts/notodeva-deva.woff2') format('woff2');
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+  /* Devanagari only: Latin is set by the faces above, which fit better. */
+  unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+A830-A839;
+}
+
+:root {
+  /* --- The lacquer: the business, and the assistant speaking for it ------ */
+  --lacquer-deep: #0a2e28; /* the chrome bar */
+  --lacquer: #11443b; /* headings, the brand itself */
+  --lacquer-mid: #1c5c50; /* hover, secondary chrome */
+  --lacquer-tint: #e7efe9; /* the ground under an assistant's words */
+  --lacquer-edge: #cadbd1;
+
+  /* --- Brass: anything you can act on ------------------------------------ */
+  --brass: #a9762f;
+  --brass-bright: #d8ae6b;
+  --brass-deep: #7d5620;
+  --brass-tint: #f7efdd;
+
+  /* --- Paper and desk ----------------------------------------------------- */
+  --desk: #d5cfc0; /* the surface the sheet lies on */
+  --desk-deep: #c3bcaa;
+  --sheet: #fbf8f1; /* the working surface */
+  --sheet-sunk: #f2ece0; /* recessed: a compose box, a well */
+  --sheet-raised: #fffdf8; /* lifted: a control, a card */
+
+  /* --- Ink ----------------------------------------------------------------- */
+  --ink: #16201c;
+  --ink-2: #4c5a54;
+  --ink-3: #879189;
+
+  /* --- Rules ---------------------------------------------------------------- */
+  --rule: #e0dacb;
+  --rule-strong: #c7c0ad;
+
+  /* --- Signal: someone is waiting, something is wrong --------------------- */
+  --signal: #b0381f;
+  --signal-bright: #d4502f;
+  --signal-tint: #f9e9e3;
+
+  /* Kept as an alias: the assistant's voice is the lacquer now, but a few
+     places still name the old token and changing them all buys nothing. */
+  --assist: var(--lacquer);
+  --assist-sunk: var(--lacquer-tint);
+  --paper: var(--desk);
+
+  /* --- Depth ----------------------------------------------------------------
+     One light source for the whole product: above and slightly in front.
+     Raised things carry a hairline highlight on their top edge and a real
+     shadow below; sunk things carry the shadow inside. */
+  --lift-1:
+    inset 0 1px 0 rgb(255 255 255 / 70%), 0 1px 1px rgb(22 32 28 / 8%), 0 2px 4px rgb(22 32 28 / 6%);
+  --lift-2:
+    inset 0 1px 0 rgb(255 255 255 / 60%), 0 1px 2px rgb(22 32 28 / 8%),
+    0 4px 10px rgb(22 32 28 / 8%);
+  --lift-3: 0 2px 6px rgb(22 32 28 / 10%), 0 12px 32px rgb(22 32 28 / 14%);
+  --sunk-1: inset 0 1px 3px rgb(22 32 28 / 10%), inset 0 0 0 1px rgb(22 32 28 / 4%);
+  --press: inset 0 2px 4px rgb(22 32 28 / 16%);
+
+  /* --- Scale ------------------------------------------------------------------ */
+  --step--2: 0.6875rem;
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.0625rem;
+  --step-2: 1.3125rem;
+  --step-3: 1.75rem;
+  --step-4: 2.375rem;
+
+  --gap-1: 0.375rem;
+  --gap-2: 0.75rem;
+  --gap-3: 1.25rem;
+  --gap-4: 2rem;
+  --gap-5: 3rem;
+
+  --radius-1: 3px;
+  --radius-2: 6px;
+  --radius-3: 10px;
+
+  --face:
+    'Archivo', ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Noto Sans Devanagari', 'Nirmala UI',
+    'Kohinoor Devanagari', Arial, sans-serif;
+  --face-display:
+    'Faustina', ui-serif, Georgia, 'Noto Sans Devanagari', 'Nirmala UI', 'Times New Roman', serif;
+
+  --queue-width: 22rem;
+  --aside-width: 17.5rem;
+  --chrome-height: 3.5rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--face);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-family: var(--face-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--lacquer);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--lacquer);
+  text-decoration-color: var(--brass);
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  color: var(--lacquer-mid);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+  border-radius: var(--radius-1);
+}
+
+/* ---------------------------------------------------------------------------
+   The shell and the chrome
+
+   The masthead is the lacquered fascia: the one genuinely dark, genuinely
+   saturated surface in the product, with a brass hairline along its bottom
+   edge the way a painted shopfront carries a nameplate. Everything below it
+   is paper. That contrast is where this design spends its boldness, and it
+   is why nothing else needs to shout.
+   --------------------------------------------------------------------------- */
+
+.shell {
+  /* A full-height frame with its own scrolling regions inside: the inbox
+     scrolls its queue and its transcript independently, and the page
+     itself must not scroll underneath them. */
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.masthead {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  min-height: var(--chrome-height);
+  padding: 0 var(--gap-4);
+  background: linear-gradient(180deg, var(--lacquer) 0%, var(--lacquer-deep) 100%);
+  color: #eef3ef;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 6%) inset,
+    0 2px 10px rgb(10 46 40 / 28%);
+}
+
+/* The brass line. One pixel, three stops, so it reads as metal catching the
+   light rather than as a coloured border. */
+.masthead::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--brass-deep) 0%,
+    var(--brass-bright) 22%,
+    var(--brass) 55%,
+    var(--brass-deep) 100%
+  );
+}
+
+.masthead__name {
+  margin-right: var(--gap-2);
+  font-family: var(--face-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #fdfaf3;
+}
+
+.masthead__spacer {
+  flex: 1;
+}
+
+/*
+ * Anything sitting on the lacquer has to be written in light ink. `.linkish`
+ * is an ink-on-paper link and sets a dark lacquer colour, so a nav link that
+ * carried both classes came out dark-on-dark and all but vanished. Every
+ * descendant of the masthead is re-coloured here, after `.linkish`, and the
+ * two-class selectors outrank it.
+ */
+
+.masthead__where,
+.masthead .linkish,
+.masthead__where.linkish {
+  padding: 0.45rem 0;
+  color: rgb(246 250 246 / 82%);
+  font-size: var(--step--1);
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.masthead__where[aria-current='page'] {
+  color: #fffdf8;
+  border-bottom-color: var(--brass-bright);
+}
+
+.masthead__where:hover,
+.masthead .linkish:hover {
+  color: #fffdf8;
+  border-bottom-color: var(--brass-bright);
+}
+
+.masthead__who {
+  color: rgb(238 243 239 / 72%);
+  font-size: var(--step--1);
+}
+
+/* ---------------------------------------------------------------------------
+   The workbench: the ivory sheet, lifted off the desk
+   --------------------------------------------------------------------------- */
+
+.workbench {
+  overflow-y: auto;
+  padding: var(--gap-4) var(--gap-3) 6rem;
+}
+
+.workbench__inner {
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: var(--gap-4);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-3);
+  box-shadow: var(--lift-2);
+}
+
+.workbench__lede {
+  max-width: 62ch;
+  margin: 0 0 var(--gap-4);
+  color: var(--ink-2);
+  font-size: var(--step-0);
+}
+
+/* ---------------------------------------------------------------------------
+   The panel: a titled division of a sheet
+   --------------------------------------------------------------------------- */
+
+.panel {
+  margin-bottom: var(--gap-5);
+}
+
+.panel:last-child {
+  margin-bottom: 0;
+}
+
+.panel__title {
+  margin: 0 0 var(--gap-1);
+  font-family: var(--face-display);
+  font-size: var(--step-2);
+  font-weight: 600;
+  color: var(--lacquer);
+}
+
+.panel__note {
+  max-width: 68ch;
+  margin-top: var(--gap-1);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+/* ---------------------------------------------------------------------------
+   The ruled row
+
+   The register, still: entries separated by a rule rather than boxed into
+   cards. What is new is the margin — four pixels of it, blank until
+   something needs attention, when it fills with signal. A row that needs a
+   person is legible from across a counter without reading a word of it.
+   --------------------------------------------------------------------------- */
+
+.rows {
+  margin-top: var(--gap-3);
+  border-top: 1px solid var(--rule);
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-3);
+  padding: var(--gap-3) var(--gap-3) var(--gap-3) var(--gap-3);
+  border-bottom: 1px solid var(--rule);
+  transition: background-color 120ms ease;
+}
+
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+
+.row:hover {
+  background: rgb(255 255 255 / 55%);
+}
+
+.row--attention::before,
+.row--waiting::before {
+  background: var(--signal);
+}
+
+.row--attention,
+.row--waiting {
+  background: linear-gradient(90deg, var(--signal-tint) 0%, transparent 38%);
+}
+
+.row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+/*
+ * These four are written as spans, so each one needs to be told to take its
+ * own line. Left inline they ran together — "Isolation BOwner B", a bot's
+ * name welded to the word Telegram.
+ */
+
+.row__name {
+  display: block;
+  font-family: var(--face-display);
+  font-size: var(--step-1);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.row__meta {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--ink-3);
+  font-size: var(--step--1);
+}
+
+.row__more {
+  display: block;
+  margin-top: var(--gap-1);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.row__fault {
+  display: block;
+  margin-top: var(--gap-1);
+  color: var(--signal);
+  font-size: var(--step--1);
+  font-weight: 500;
+}
+
+.row__acts {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--gap-2);
+  align-items: center;
+}
+
+/* ---------------------------------------------------------------------------
+   The button
+
+   Given weight on purpose. A highlight along the top edge, a shadow beneath,
+   and a darker rule along the bottom — the three things that make a surface
+   look like it stands above the one behind it. Pressing it moves it down a
+   pixel and puts the shadow inside, because a control that does not move
+   does not feel like a control.
+   --------------------------------------------------------------------------- */
+
+.act {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--gap-1);
+  white-space: nowrap;
+  padding: 0.5rem 0.95rem;
+  background: linear-gradient(180deg, var(--sheet-raised) 0%, var(--sheet-sunk) 100%);
+  color: var(--ink);
+  font-size: var(--step--1);
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid var(--rule-strong);
+  border-bottom-color: var(--desk-deep);
+  border-radius: var(--radius-2);
+  box-shadow: var(--lift-1);
+  cursor: pointer;
+  transition:
+    transform 80ms ease,
+    box-shadow 80ms ease,
+    background-color 120ms ease;
+}
+
+.act:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fff 0%, var(--sheet) 100%);
+  border-color: var(--brass);
+}
+
+.act:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--press);
+}
+
+.act:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* The one action on a screen that matters most. Brass, because brass is what
+   you touch. */
+.act--strong {
+  background: linear-gradient(180deg, var(--brass-bright) 0%, var(--brass) 100%);
+  color: #2b1c05;
+  border-color: var(--brass-deep);
+  border-bottom-color: #5e3f15;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 25%);
+}
+
+.act--strong:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e3bd7d 0%, var(--brass-bright) 100%);
+  border-color: var(--brass-deep);
+}
+
+.act--quiet {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.act--quiet:hover:not(:disabled) {
+  background: rgb(22 32 28 / 5%);
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.linkish {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--lacquer);
+  font-size: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.linkish:hover {
+  color: var(--lacquer-mid);
+}
+
+/* ---------------------------------------------------------------------------
+   The field: sunk, because you put something into it
+   --------------------------------------------------------------------------- */
+
+/*
+ * `.field` is the wrapper, not the control: a label above an input. The
+ * label earns its own line — a caption beside a box is a form from 1998,
+ * and in Devanagari it wraps and pushes the control off the row entirely.
+ */
+
+.field + .field {
+  margin-top: var(--gap-3);
+}
+
+.field label {
+  display: block;
+  margin-bottom: 0.3rem;
+  color: var(--ink-2);
+  font-size: var(--step--2);
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+}
+
+/*
+ * Controls are styled by element, not by wrapper. Scoping this to `.field`
+ * left every control outside one — the whole assistant screen — wearing the
+ * browser's own 1998 border, sitting inline beside its caption.
+ */
+
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  background: var(--sheet-sunk);
+  color: var(--ink);
+  font-size: var(--step-0);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-2);
+  box-shadow: var(--sunk-1);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  background: #fff;
+  border-color: var(--brass);
+  outline: none;
+  box-shadow:
+    var(--sunk-1),
+    0 0 0 3px rgb(169 118 47 / 18%);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-3);
+}
+
+/*
+ * A setting's reason, and a line of controls. Both apps use these, so they
+ * live here rather than in either one's stylesheet.
+ *
+ * `.setting__why` is written as a span: inline it ran on from the heading and
+ * left the control sitting mid-sentence beside it.
+ */
+
+.setting__why {
+  display: block;
+  max-width: 68ch;
+  margin-bottom: var(--gap-2);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.setting__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+  align-items: center;
+}
+
+.setting__row .setting__why {
+  margin-bottom: 0;
+}
+
+/* A control in a row sizes to its content. Stretched across the sheet, a
+   month picker reads as a text box somebody forgot to size. */
+
+.setting__row select {
+  width: auto;
+  min-width: 10rem;
+}
+
+/*
+ * The adder: a well you fill in, sunk into the sheet.
+ *
+ * A container, not a row — it holds its own tabs, fields and buttons, and
+ * laying it out as a flex line put a tab strip, a label and a submit button
+ * side by side on one line.
+ */
+
+.adder {
+  margin-top: var(--gap-3);
+  padding: var(--gap-3);
+  background: var(--sheet-sunk);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-3);
+  box-shadow: var(--sunk-1);
+}
+
+.adder .act {
+  margin-top: var(--gap-3);
+}
+
+.adder__tabs .act {
+  margin-top: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   The status word
+
+   Set in small caps rather than put in a coloured pill. A pill is a shape
+   competing with every other shape on the row; a word in the right colour
+   is read as quickly and takes nothing.
+   --------------------------------------------------------------------------- */
+
+.state {
+  font-size: var(--step--1);
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.state--approved {
+  color: var(--lacquer-mid);
+}
+
+.state--waiting {
+  color: var(--signal);
+}
+
+/* ---------------------------------------------------------------------------
+   Trouble
+   --------------------------------------------------------------------------- */
+
+.problem {
+  position: relative;
+  margin: var(--gap-3) 0;
+  padding: var(--gap-2) var(--gap-3);
+  padding-left: calc(var(--gap-3) + 4px);
+  background: var(--signal-tint);
+  color: #7c2616;
+  font-size: var(--step--1);
+  border: 1px solid #e9c7bc;
+  border-radius: var(--radius-2);
+}
+
+.problem::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--signal);
+  border-radius: var(--radius-2) 0 0 var(--radius-2);
+}
+
+/* ---------------------------------------------------------------------------
+   The gate: signing in
+
+   One sheet, centred, lifted well off the desk, on a ground dark enough that
+   the sheet is plainly a sheet. The only screen in the product with no
+   masthead, so the lacquer has to come from the room itself.
+   --------------------------------------------------------------------------- */
+
+.gate {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--gap-4);
+  background:
+    radial-gradient(60rem 40rem at 50% -10%, var(--lacquer-mid) 0%, transparent 70%),
+    linear-gradient(180deg, var(--lacquer) 0%, var(--lacquer-deep) 100%);
+}
+
+.gate__sheet {
+  position: relative;
+  width: min(26rem, 100%);
+  padding: var(--gap-4);
+  background: var(--sheet);
+  border-radius: var(--radius-3);
+  box-shadow: var(--lift-3);
+}
+
+.gate__sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--brass-deep) 0%,
+    var(--brass-bright) 30%,
+    var(--brass) 70%,
+    var(--brass-deep) 100%
+  );
+  border-radius: var(--radius-3) var(--radius-3) 0 0;
+}
+
+.gate__title {
+  font-family: var(--face-display);
+  font-size: var(--step-3);
+  font-weight: 600;
+  color: var(--lacquer);
+}
+
+.gate__blurb {
+  margin-top: var(--gap-1);
+  margin-bottom: var(--gap-3);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.gate__act {
+  width: 100%;
+  justify-content: center;
+  margin-top: var(--gap-3);
+  padding: 0.65rem 1rem;
+  font-size: var(--step-0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}
+
+@media (max-width: 48rem) {
+  .workbench {
+    padding: var(--gap-3) var(--gap-2) var(--gap-4);
+  }
+
+  .workbench__inner {
+    padding: var(--gap-3);
+  }
+
+  .masthead {
+    flex-wrap: wrap;
+    gap: var(--gap-2);
+    padding: var(--gap-2) var(--gap-3);
+  }
+}

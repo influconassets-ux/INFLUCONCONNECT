@@ -1,4 +1,4 @@
-import type { ChatProvider, Completion, CompletionRequest } from './types.js';
+import type { ChatProvider, Completion, CompletionRequest } from './types.ts';
 
 /**
  * Primary model, backup model, and a floor under both (task 1.4.4).

@@ -100,7 +100,19 @@ export const envSchema = z
     CORS_ALLOWED_ORIGINS: corsOrigins,
     API_PUBLIC_URL: z.string().url(),
     DASHBOARD_PUBLIC_URL: z.string().url(),
+    /** InfluCon's own console: a separate app on a separate origin. */
+    CONSOLE_PUBLIC_URL: optional(z.string().url()),
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+    /**
+     * Run the job workers inside the API process instead of their own.
+     *
+     * Off by default, and that default is the right one: the two are
+     * separated so that a slow model call cannot consume the request threads
+     * staff are waiting on, and so that a crash in one does not take the
+     * other with it. Switch it on only where a host offers no second
+     * always-on process and the choice is between this and no AI replies.
+     */
+    RUN_WORKERS_IN_PROCESS: booleanish.prefault('false'),
 
     // --- PostgreSQL ---------------------------------------------------------
     DATABASE_URL: postgresUrl('DATABASE_URL'),
@@ -127,6 +139,19 @@ export const envSchema = z
     SESSION_COOKIE_SECURE: booleanish.prefault('true'),
 
     // --- Meta ---------------------------------------------------------------
+    /**
+     * Whether WhatsApp and Instagram are switched on at all.
+     *
+     * Production used to demand Meta's secrets unconditionally, which meant a
+     * deployment that does not offer WhatsApp could not start without
+     * inventing values for it. Inventing them is worse than not having them:
+     * a made-up app secret still fails every signature check, but it does so
+     * silently, and the next person reads the variable as configured.
+     *
+     * The requirement now follows the feature. Switch the channel on and the
+     * secrets are mandatory again.
+     */
+    WHATSAPP_ENABLED: booleanish.prefault('false'),
     META_APP_SECRET: optional(z.string().min(16)),
     META_WEBHOOK_VERIFY_TOKEN: optional(z.string().min(16)),
     META_GRAPH_API_VERSION: z
@@ -151,6 +176,8 @@ export const envSchema = z
     TELEGRAM_WEBHOOK_SECRET: optional(z.string().min(32)),
 
     // --- Razorpay -----------------------------------------------------------
+    /** Whether the product takes money yet. Same reasoning as WHATSAPP_ENABLED. */
+    BILLING_ENABLED: booleanish.prefault('false'),
     RAZORPAY_KEY_ID: optional(z.string()),
     RAZORPAY_KEY_SECRET: optional(z.string()),
     RAZORPAY_WEBHOOK_SECRET: optional(z.string().min(16)),
@@ -214,9 +241,26 @@ export const envSchema = z
       }
     }
 
-    require('META_APP_SECRET', 'webhook signatures cannot be verified without it');
-    require('META_WEBHOOK_VERIFY_TOKEN', 'Meta webhook registration requires it');
-    require('RAZORPAY_WEBHOOK_SECRET', 'payment notices must be signature-checked');
+    // A feature's secrets are required when the feature is on, and not
+    // before. A deployment that does not offer WhatsApp or take payments is
+    // a legitimate deployment, not a misconfigured one.
+    if (env.WHATSAPP_ENABLED) {
+      require('META_APP_SECRET', 'webhook signatures cannot be verified without it');
+      require('META_WEBHOOK_VERIFY_TOKEN', 'Meta webhook registration requires it');
+    }
+
+    if (env.BILLING_ENABLED) {
+      require('RAZORPAY_KEY_ID', 'payments cannot be taken without it');
+      require('RAZORPAY_KEY_SECRET', 'payments cannot be taken without it');
+      require('RAZORPAY_WEBHOOK_SECRET', 'payment notices must be signature-checked');
+    }
+
+    // Telegram is different: a bot token lives per workspace in the database,
+    // so the platform-wide pair is only the shared webhook secret. Without it
+    // the API cannot tell a real Telegram callback from anyone else's POST.
+    require('TELEGRAM_WEBHOOK_SECRET', 'inbound Telegram callbacks cannot be authenticated');
+
+    // Not a feature, an obligation: nobody watches a log file at 11pm.
     require('SENTRY_DSN', 'production errors must be reported');
   });
 

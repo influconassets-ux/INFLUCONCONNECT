@@ -3,9 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
 import { schema, sql, type Database } from '@influcon/db';
+import { TelegramClient, TelegramError } from '@influcon/providers';
 import { conflict, normaliseOrigin, notFound, validationFailed } from '@influcon/shared';
 import { eq } from 'drizzle-orm';
 
+import { AppConfigService } from '../config/app-config.service';
 import { DatabaseService } from '../database/database.service';
 import { EncryptionService } from '../crypto/encryption.service';
 
@@ -53,9 +55,54 @@ export interface ConnectWhatsAppInput {
   readonly displayName?: string;
 }
 
+export interface ConnectTelegramInput {
+  readonly botToken: string;
+  readonly displayName?: string;
+}
+
 export interface CreateWidgetInput {
   readonly displayName: string;
   readonly allowedOrigins: readonly string[];
+}
+
+/**
+ * Could Telegram actually reach this URL?
+ *
+ * Telegram requires https and will not resolve a loopback or private
+ * address. This is not a security check — it is a politeness check, so a
+ * laptop running the stack locally says why the connection cannot work
+ * instead of relaying a confusing refusal.
+ */
+function isPubliclyReachable(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'https:') return false;
+
+  const host = parsed.hostname.toLowerCase();
+
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return false;
+  if (host === '127.0.0.1' || host === '::1' || host === '[::1]') return false;
+  // RFC 1918 and link-local, written out rather than regexed so each line
+  // says which range it is.
+  if (/^10\./.test(host)) return false;
+  if (/^192\.168\./.test(host)) return false;
+  if (/^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)) return false;
+  if (/^169\.254\./.test(host)) return false;
+
+  return true;
+}
+
+/** Telegram's own wording when there is one, our own when there is not. */
+function describeTelegramFailure(error: unknown): string {
+  if (error instanceof TelegramError) {
+    return error.options.detail ?? error.message;
+  }
+  return error instanceof Error ? error.message : 'Telegram refused the webhook';
 }
 
 /** Consecutive send failures before the channel is shown as broken. */
@@ -70,6 +117,7 @@ export class ChannelService {
   constructor(
     private readonly db: DatabaseService,
     private readonly encryption: EncryptionService,
+    private readonly config: AppConfigService,
   ) {}
 
   async list(): Promise<ChannelView[]> {
@@ -134,6 +182,212 @@ export class ChannelService {
 
       return this.toView(updated ?? inserted);
     });
+  }
+
+  /**
+   * Connect a Telegram bot.
+   *
+   * Three things happen in order, and the order is the point:
+   *
+   *  1. `getMe` is called before anything is written. It proves the token
+   *     works and it is the only way to learn the bot's id, which the
+   *     webhook URL needs. A bad token therefore leaves no row behind.
+   *  2. The row is created and the token sealed against its id, as for
+   *     WhatsApp.
+   *  3. The webhook is registered last. If that call fails the channel is
+   *     left `connecting` with the reason on it, because a bot with a
+   *     stored token but no webhook receives nothing, and the owner needs to
+   *     see that rather than a channel claiming to be connected.
+   */
+  async connectTelegram(input: ConnectTelegramInput): Promise<ChannelView> {
+    const botToken = input.botToken.trim();
+
+    // Telegram tokens are "<bot id>:<35 or so url-safe characters>".
+    if (!/^[0-9]{5,20}:[A-Za-z0-9_-]{20,}$/.test(botToken)) {
+      throw validationFailed('botToken does not look like a token from BotFather', {
+        field: 'botToken',
+      });
+    }
+
+    const webhookSecret = this.config.raw.TELEGRAM_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      // Without it the webhook endpoint rejects every update, so connecting
+      // would produce a channel that silently receives nothing.
+      throw validationFailed('TELEGRAM_WEBHOOK_SECRET is not configured on this server');
+    }
+
+    const client = this.makeTelegramClient(botToken);
+
+    let me: { id: string; username: string | null };
+    try {
+      me = await client.getMe();
+    } catch (error) {
+      this.logger.warn({ err: error }, 'Telegram rejected a bot token at connect time');
+      throw validationFailed('Telegram did not accept that bot token');
+    }
+
+    const inserted = await this.db.tenant(async (tx) => {
+      const row = await this.insertChannel(tx, {
+        kind: 'telegram',
+        externalAccountId: me.id,
+        displayName: input.displayName ?? (me.username ? `@${me.username}` : null),
+        status: 'connecting',
+      });
+
+      const envelope = this.encryption.encrypt(botToken, {
+        purpose: CREDENTIAL_PURPOSE,
+        recordId: row.id,
+      });
+
+      const [updated] = await tx
+        .update(schema.channel)
+        .set({
+          credentialsEnc: envelope,
+          credentialsKeyId: envelope.split('.')[1] ?? null,
+        })
+        .where(eq(schema.channel.id, row.id))
+        .returning();
+
+      return updated ?? row;
+    });
+
+    const webhookUrl = new URL(
+      `/webhooks/telegram/${me.id}`,
+      this.config.raw.API_PUBLIC_URL,
+    ).toString();
+
+    // Checked before asking Telegram, because Telegram's refusal for this
+    // is "Bad Request: bad webhook: An HTTPS URL must be provided", which
+    // reads as the owner's mistake and is not: it means this server has no
+    // public address yet. Saying so plainly here saves a support call and
+    // a round trip.
+    if (!isPubliclyReachable(webhookUrl)) {
+      throw validationFailed(
+        'This server has no public web address yet, so Telegram cannot deliver messages to it. ' +
+          'Set API_PUBLIC_URL to an https address that Telegram can reach.',
+      );
+    }
+
+    try {
+      await client.setWebhook(webhookUrl, webhookSecret);
+    } catch (error) {
+      // Telegram's own description, not our generic wrapper. "Telegram
+      // refused the request" tells whoever reads the channel register
+      // nothing they can act on; "bad webhook: An HTTPS URL must be
+      // provided" tells them exactly what is wrong.
+      const reason = describeTelegramFailure(error);
+      this.logger.error(
+        { err: error, channelId: inserted.id, detail: reason },
+        'Telegram setWebhook failed',
+      );
+
+      const row = await this.db.tenant(async (tx) => {
+        const [updated] = await tx
+          .update(schema.channel)
+          .set({ status: 'error', lastError: reason.slice(0, 500) })
+          .where(eq(schema.channel.id, inserted.id))
+          .returning();
+        return updated;
+      });
+
+      return this.toView(row ?? inserted);
+    }
+
+    const row = await this.db.tenant(async (tx) => {
+      const [updated] = await tx
+        .update(schema.channel)
+        .set({ status: 'connected', lastHealthyAt: new Date(), lastError: null })
+        .where(eq(schema.channel.id, inserted.id))
+        .returning();
+      return updated;
+    });
+
+    return this.toView(row ?? inserted);
+  }
+
+  /**
+   * Try a broken Telegram channel again, without re-entering the token.
+   *
+   * A channel reaches `error` for reasons that are usually nothing to do
+   * with the token: the server had no public address yet, Telegram was
+   * down, the tunnel moved. Making the owner fetch a fresh token from
+   * BotFather for any of those is wrong — the token is fine, and asking
+   * for it again teaches people to treat a credential as disposable.
+   *
+   * So this re-runs only the last step, with the token already sealed in
+   * the row. It cannot change which bot the channel is, which is the same
+   * reason rotateCredentials is separate from connect.
+   */
+  async reconnectTelegram(channelId: string): Promise<ChannelView> {
+    const existing = await this.loadOrThrow(channelId);
+
+    if (existing.kind !== 'telegram') {
+      throw validationFailed('Only a Telegram channel is reconnected this way');
+    }
+
+    const botToken = this.decryptCredentials(existing);
+    if (!botToken) {
+      throw validationFailed(
+        'This channel has no usable token left. Connect the bot again with a fresh code from BotFather.',
+      );
+    }
+
+    const webhookSecret = this.config.raw.TELEGRAM_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      throw validationFailed('TELEGRAM_WEBHOOK_SECRET is not configured on this server');
+    }
+
+    const webhookUrl = new URL(
+      `/webhooks/telegram/${existing.externalAccountId}`,
+      this.config.raw.API_PUBLIC_URL,
+    ).toString();
+
+    if (!isPubliclyReachable(webhookUrl)) {
+      throw validationFailed(
+        'This server has no public web address yet, so Telegram cannot deliver messages to it. ' +
+          'Set API_PUBLIC_URL to an https address that Telegram can reach.',
+      );
+    }
+
+    try {
+      await this.makeTelegramClient(botToken).setWebhook(webhookUrl, webhookSecret);
+    } catch (error) {
+      const reason = describeTelegramFailure(error);
+      this.logger.error({ err: error, channelId, detail: reason }, 'Telegram reconnect failed');
+
+      const row = await this.db.tenant(async (tx) => {
+        const [updated] = await tx
+          .update(schema.channel)
+          .set({ status: 'error', lastError: reason.slice(0, 500) })
+          .where(eq(schema.channel.id, channelId))
+          .returning();
+        return updated;
+      });
+
+      return this.toView(row ?? existing);
+    }
+
+    const row = await this.db.tenant(async (tx) => {
+      const [updated] = await tx
+        .update(schema.channel)
+        .set({
+          status: 'connected',
+          lastHealthyAt: new Date(),
+          lastError: null,
+          failureStreak: 0,
+        })
+        .where(eq(schema.channel.id, channelId))
+        .returning();
+      return updated;
+    });
+
+    this.logger.log({ channelId, webhookUrl }, 'Telegram webhook re-registered');
+    return this.toView(row ?? existing);
+  }
+
+  /** Overridden in tests so connecting a bot does not call Telegram. */
+  protected makeTelegramClient(botToken: string): Pick<TelegramClient, 'getMe' | 'setWebhook'> {
+    return new TelegramClient({ botToken });
   }
 
   /**
@@ -339,7 +593,7 @@ export class ChannelService {
   private async insertChannel(
     tx: Database,
     values: {
-      kind: 'whatsapp' | 'web_widget';
+      kind: 'whatsapp' | 'web_widget' | 'telegram';
       externalAccountId: string;
       displayName: string | null;
       status: 'connecting' | 'connected';

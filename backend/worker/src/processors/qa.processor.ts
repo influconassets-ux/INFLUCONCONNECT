@@ -1,7 +1,7 @@
 import { createDatabase, schema, sql, withTenant } from '@influcon/db';
 import {
-  AnthropicChatProvider,
   ExtractiveChatProvider,
+  chatProviderFor,
   ModelPool,
   type ChatProvider,
 } from '@influcon/providers';
@@ -43,6 +43,7 @@ export interface QaDeps {
   readonly pool: pg.Pool;
   readonly logger: Logger;
   readonly anthropicApiKey?: string | undefined;
+  readonly googleAiApiKey?: string | undefined;
   readonly timeoutMs?: number;
 }
 
@@ -157,22 +158,18 @@ function buildPool(
   deps: QaDeps,
 ): ModelPool {
   const timeoutMs = deps.timeoutMs ?? 15_000;
+  const keys = {
+    anthropicApiKey: deps.anthropicApiKey,
+    googleAiApiKey: deps.googleAiApiKey,
+    timeoutMs,
+  };
+
   const providers: ChatProvider[] = [
-    new AnthropicChatProvider({
-      apiKey: deps.anthropicApiKey,
-      model: agent.primaryModel ?? DEFAULT_PRIMARY_MODEL,
-      timeoutMs,
-    }),
+    chatProviderFor(agent.primaryModel ?? DEFAULT_PRIMARY_MODEL, keys),
   ];
 
   if (agent.backupModel) {
-    providers.push(
-      new AnthropicChatProvider({
-        apiKey: deps.anthropicApiKey,
-        model: agent.backupModel,
-        timeoutMs,
-      }),
-    );
+    providers.push(chatProviderFor(agent.backupModel, keys));
   }
 
   providers.push(new ExtractiveChatProvider());

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import type { QaItem, QaRun } from '../lib/api';
+import type { QaItem, QaRun } from '@influcon/web/api';
 
 /**
  * The 50-question test (task 1.4.7, AI-07).

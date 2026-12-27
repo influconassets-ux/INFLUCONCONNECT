@@ -32,7 +32,37 @@ END
 $$;
 
 -- The application role must never be able to see past RLS.
-ALTER ROLE influcon_app NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE;
+--
+-- NOSUPERUSER is set separately, and its failure tolerated, because only a
+-- real superuser may touch the SUPERUSER attribute — and managed Postgres
+-- (Neon, Supabase, RDS) gives you a privileged role that is not one. Running
+-- the three portable attributes together and this one apart is what lets the
+-- same migration apply on a laptop and on a hosted database.
+--
+-- Tolerating the failure is not the same as dropping the guarantee. What
+-- matters is whether the role IS a superuser, not whether we were allowed to
+-- say so, and that is asserted below. The API and the worker check it again
+-- at startup and refuse to run if it is wrong.
+ALTER ROLE influcon_app NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+
+DO $$
+BEGIN
+  BEGIN
+    EXECUTE 'ALTER ROLE influcon_app NOSUPERUSER';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      -- Expected on managed Postgres. Verify rather than assume.
+      NULL;
+  END;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'influcon_app' AND rolsuper) THEN
+    RAISE EXCEPTION
+      'influcon_app is a superuser and this migration cannot demote it. Every '
+      'row-level security policy below would be decorative. Recreate the role '
+      'without SUPERUSER before migrating.';
+  END IF;
+END
+$$;
 
 -- Nobody gets to create objects in `public` by default.
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -318,8 +348,39 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO influcon_app;
 -- the trigger above.
 REVOKE UPDATE, DELETE ON audit_log FROM influcon_app;
 
--- Future tables created by the migrator inherit the same grants.
-ALTER DEFAULT PRIVILEGES FOR ROLE influcon_migrator IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO influcon_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE influcon_migrator IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO influcon_app;
+-- Future tables inherit the same grants.
+--
+-- Default privileges attach to the role that CREATES an object, so they have
+-- to name whoever actually runs the migrations. On a laptop that is
+-- influcon_migrator. On managed Postgres it is the provider's own owner role
+-- — neondb_owner, postgres, whatever they call it — and setting defaults for
+-- a role you are only an administrator of is refused outright.
+--
+-- So both are set: the migrator, if we are permitted, and the role in hand,
+-- always. None of this is load-bearing — every table created later is also
+-- granted explicitly, by name or by ON ALL TABLES — but a table added in
+-- future with neither would silently be unreadable by the application, and
+-- this is the net that catches it.
+DO $$
+DECLARE
+  grants text[] := ARRAY[
+    'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO influcon_app',
+    'GRANT USAGE, SELECT ON SEQUENCES TO influcon_app'
+  ];
+  g text;
+BEGIN
+  FOREACH g IN ARRAY grants LOOP
+    BEGIN
+      EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE influcon_migrator IN SCHEMA public ' || g;
+    EXCEPTION
+      WHEN insufficient_privilege THEN
+        -- Expected wherever the migrations are not run as influcon_migrator.
+        NULL;
+    END;
+
+    EXECUTE format(
+      'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public %s', current_user, g
+    );
+  END LOOP;
+END
+$$;

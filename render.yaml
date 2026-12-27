@@ -1,0 +1,118 @@
+# InfluCon Connect on Render's free tier.
+#
+# Render must find this file at the repository root, which is why it is here
+# rather than under infra/ with the other deployment files.
+#
+# ---------------------------------------------------------------------------
+# Read this before changing it to two services
+# ---------------------------------------------------------------------------
+#
+# There is one service here, not two, and that is forced rather than chosen:
+#
+#  1. Render has no free background worker. Free compute covers web services,
+#     static sites and databases only. A worker is $7/month, and the worker is
+#     the thing that writes every AI reply.
+#
+#  2. Free instance hours are a pool of 750 per WORKSPACE per calendar month,
+#     not per service. One service awake around the clock spends about 730 of
+#     them. Two would exhaust the pool near the middle of the month, and
+#     Render then suspends every free service until the month turns over.
+#
+# So the API carries the job workers in its own process, via
+# RUN_WORKERS_IN_PROCESS. What that costs is written down in main.ts and is
+# real: a slow model call now competes with staff loading their inbox, and a
+# crash takes both halves down together. Move the workers back out the moment
+# there is a budget for a second always-on process.
+
+services:
+  - type: web
+    name: influcon-api
+    runtime: docker
+    dockerfilePath: ./infra/docker/api.Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore # The closest Render offers to the customers. There is no India region.
+    healthCheckPath: /health
+    autoDeploy: false
+
+    # Migrations run before the new version takes traffic. A failure here
+    # stops the release rather than leaving the schema half-moved.
+    preDeployCommand: node node_modules/@influcon/db/dist/migrate.js
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RUN_WORKERS_IN_PROCESS
+        value: 'true'
+      - key: DATABASE_SSL
+        value: 'true'
+      - key: REDIS_TLS
+        value: 'true'
+      - key: SESSION_COOKIE_SECURE
+        value: 'true'
+      # Render's proxy is the one hop in front of this service. Without this
+      # the API would trust an X-Forwarded-For the client wrote itself, and
+      # per-address rate limiting would mean nothing.
+      #
+      # One, not two, even though dashboard traffic arrives via a second hop
+      # through Netlify's proxy. The rate limits that matter guard the widget
+      # and the inbound webhooks, and those arrive here directly. Counting
+      # for the longer path would mis-read the shorter one, and the shorter
+      # one is the one facing the public.
+      - key: TRUSTED_PROXY_HOPS
+        value: '1'
+      - key: LOG_LEVEL
+        value: info
+
+      # Upstash meters commands, and an idle BullMQ worker is not idle in
+      # Redis. 900, not the 120 first guessed here, because the guess was
+      # measured and found far short: an idle stack with these six queues ran
+      # 735 Redis commands a minute at the 5-second default, about 32M a month
+      # against Upstash's free 500K. Read from BullMQ's source rather than
+      # assumed (classes/worker.js, waitForJob): the worker
+      # blocks on BZPOPMIN against the queue's marker key, and adding a job
+      # ZADDs that marker, so a waiting worker wakes the instant work arrives
+      # however long this is. A delayed job caps the block itself. So the only
+      # thing a long drain delays is the worker noticing an empty queue is
+      # still empty, which nobody is waiting for.
+      - key: QUEUE_DRAIN_DELAY_SECONDS
+        value: '900'
+
+      # The stalled sweep is the other half of the idle bill, and unlike the
+      # drain it is not free to lengthen: this is how long a job whose process
+      # died sits before another worker picks it up. Render states it may
+      # restart a free instance at any time, so that is ordinary here, not
+      # rare. 300 is a free-tier accommodation and it has a real cost — a
+      # customer can wait five minutes for a reply a restart interrupted.
+      # Lower it the day this runs on an instance that stays up.
+      - key: QUEUE_STALLED_INTERVAL_SECONDS
+        value: '300'
+
+      # Everything below is set in the Render dashboard, never in this file.
+      # sync: false means "ask me, and keep it out of git".
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_MIGRATION_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: ENCRYPTION_KEY_ACTIVE_ID
+        sync: false
+      - key: ENCRYPTION_KEY_K1
+        sync: false
+      - key: HASH_PEPPER
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: GOOGLE_AI_API_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: API_PUBLIC_URL
+        sync: false
+      - key: DASHBOARD_PUBLIC_URL
+        sync: false
+      - key: CONSOLE_PUBLIC_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false

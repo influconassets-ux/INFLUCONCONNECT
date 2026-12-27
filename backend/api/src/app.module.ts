@@ -7,6 +7,7 @@ import { loadEnv } from '@influcon/config';
 import { buildLoggerConfig } from './common/logger.config';
 import { RequestContextMiddleware } from './common/request-context.middleware';
 import { SessionContextInterceptor } from './common/session-context.interceptor';
+import { ConsoleModule } from './modules/console/console.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AuthGuard } from './modules/auth/auth.guard';
@@ -55,6 +56,7 @@ import { WidgetModule } from './modules/widget/widget.module';
     InboxModule,
     KnowledgeModule,
     LeadsModule,
+    ConsoleModule,
     WebhooksModule,
     WidgetModule,
   ],

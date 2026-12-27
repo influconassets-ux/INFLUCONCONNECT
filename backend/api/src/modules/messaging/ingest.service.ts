@@ -1,13 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { schema, type Database } from '@influcon/db';
-import type { InboundMessage } from '@influcon/providers';
+import type { InboundMessage, TelegramInbound } from '@influcon/providers';
 import type { TenantContext } from '@influcon/shared';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { ChannelService } from '../channels/channel.service';
 import { DatabaseService } from '../database/database.service';
 import { HashService } from '../crypto/hash.service';
+import { InboxEventsService } from '../inbox/inbox-events.service';
 import { QueueService } from '../queue/queue.service';
 
 /**
@@ -31,6 +32,22 @@ import { QueueService } from '../queue/queue.service';
  * and no second reply to the customer.
  */
 
+/**
+ * Telegram's kinds in the inbox's vocabulary.
+ *
+ * `voice` becomes `audio` and keeps `isVoiceNote`, which is what 1.4.6 will
+ * look for when voice notes are transcribed. Anything else the bot can be
+ * sent — a sticker, a location, a contact card — is `unsupported`, so the
+ * transcript shows a colleague that something arrived rather than a blank.
+ */
+const TELEGRAM_KIND: Record<TelegramInbound['kind'], InboundMessage['kind']> = {
+  text: 'text',
+  photo: 'image',
+  voice: 'audio',
+  document: 'document',
+  other: 'unsupported',
+};
+
 export interface IngestResult {
   readonly messageId: string;
   readonly conversationId: string;
@@ -48,6 +65,7 @@ export class IngestService {
     private readonly channels: ChannelService,
     private readonly queue: QueueService,
     private readonly hashes: HashService,
+    private readonly events: InboxEventsService,
   ) {}
 
   /**
@@ -119,6 +137,15 @@ export class IngestService {
         messageId: result.messageId,
         requestId: ctx.requestId,
       });
+
+      // Nudge every open inbox. Without this a customer's message only
+      // surfaced on the thirty-second fallback poll, so the screen a
+      // receptionist is standing in front of looked half a minute behind
+      // the conversation they were having.
+      this.events.publish(ctx.workspaceId, {
+        type: 'message',
+        conversationId: result.conversationId,
+      });
     } else {
       this.logger.debug(
         { externalId: inbound.externalId },
@@ -127,6 +154,165 @@ export class IngestService {
     }
 
     return result;
+  }
+
+  /**
+   * Persist one inbound Telegram message and queue it for a reply.
+   *
+   * The same shape as the WhatsApp path, and deliberately so: everything
+   * after the contact is identified — the conversation, the message, the
+   * service-window timestamp, the waiting clock, reopening a closed thread
+   * — is not channel-specific and should not grow a second copy.
+   *
+   * What differs is only how the person is recognised. WhatsApp gives a
+   * phone number; Telegram gives a chat id and usually no number at all.
+   */
+  async ingestTelegram(
+    ctx: TenantContext,
+    channelId: string,
+    inbound: TelegramInbound,
+  ): Promise<IngestResult> {
+    const result = await this.db.tenant(async (tx) => {
+      const contactId = await this.upsertTelegramContact(tx, ctx.workspaceId, {
+        chatId: inbound.chatId,
+        name: inbound.senderName,
+      });
+
+      const conversationId = await this.upsertConversation(
+        tx,
+        ctx.workspaceId,
+        contactId,
+        channelId,
+      );
+
+      const stored = await this.insertInboundMessage(tx, ctx.workspaceId, conversationId, {
+        externalId: inbound.externalId,
+        phoneNumberId: '',
+        fromPhone: '',
+        profileName: inbound.senderName,
+        kind: TELEGRAM_KIND[inbound.kind],
+        text: inbound.text,
+        mediaId: inbound.fileId,
+        mediaMime: null,
+        isVoiceNote: inbound.kind === 'voice',
+        sentAt: inbound.sentAt,
+        replyToExternalId: null,
+      });
+
+      if (stored.created) {
+        await tx
+          .update(schema.conversation)
+          .set({
+            lastCustomerMessageAt: inbound.sentAt,
+            lastMessageAt: inbound.sentAt,
+            awaitingReplySince: sql`COALESCE(${schema.conversation.awaitingReplySince}, ${inbound.sentAt})`,
+            state: sql`CASE WHEN ${schema.conversation.state} = 'closed'
+                            THEN 'ai_active'::conversation_state
+                            ELSE ${schema.conversation.state} END`,
+            closedAt: sql`CASE WHEN ${schema.conversation.state} = 'closed'
+                               THEN NULL ELSE ${schema.conversation.closedAt} END`,
+          })
+          .where(eq(schema.conversation.id, conversationId));
+
+        await this.channels.recordSuccess(tx, channelId, 'inbound');
+      }
+
+      return {
+        messageId: stored.id,
+        conversationId,
+        contactId,
+        created: stored.created,
+      };
+    }, ctx);
+
+    if (result.created) {
+      await this.queue.enqueueInbound({
+        workspaceId: ctx.workspaceId,
+        conversationId: result.conversationId,
+        messageId: result.messageId,
+        requestId: ctx.requestId,
+      });
+
+      // Nudge every open inbox. Without this a customer's message only
+      // surfaced on the thirty-second fallback poll, so the screen a
+      // receptionist is standing in front of looked half a minute behind
+      // the conversation they were having.
+      this.events.publish(ctx.workspaceId, {
+        type: 'message',
+        conversationId: result.conversationId,
+      });
+    } else {
+      this.logger.debug(
+        { externalId: inbound.externalId },
+        'Duplicate Telegram update ignored; message already stored',
+      );
+    }
+
+    return result;
+  }
+
+  /**
+   * Find or create the contact behind a Telegram chat.
+   *
+   * Idempotent at the database, like its WhatsApp counterpart, against the
+   * partial unique index on (workspace_id, telegram_chat_id). Telegram
+   * redelivers an update until the webhook answers 2xx, so two deliveries
+   * arriving together is ordinary rather than exceptional.
+   *
+   * No blind index here: there is no phone number to protect, and a chat id
+   * is meaningless outside the bot that was given it.
+   */
+  private async upsertTelegramContact(
+    tx: Database,
+    workspaceId: string,
+    input: { chatId: string; name: string | null },
+  ): Promise<string> {
+    const inserted = await tx
+      .insert(schema.contact)
+      .values({
+        workspaceId,
+        telegramChatId: input.chatId,
+        name: input.name,
+      })
+      .onConflictDoNothing({
+        // contact_telegram_chat_unique is a PARTIAL index. Postgres will not
+        // infer a partial index from the column list alone, so the predicate
+        // has to be repeated here verbatim -- without it every insert fails
+        // with "no unique or exclusion constraint matching the ON CONFLICT
+        // specification", and every inbound Telegram message is rejected.
+        target: [schema.contact.workspaceId, schema.contact.telegramChatId],
+        where: sql`${schema.contact.telegramChatId} is not null`,
+      })
+      .returning({ id: schema.contact.id });
+
+    const createdId = inserted[0]?.id;
+    if (createdId) return createdId;
+
+    const [found] = await tx
+      .select({ id: schema.contact.id, name: schema.contact.name })
+      .from(schema.contact)
+      .where(
+        and(
+          eq(schema.contact.workspaceId, workspaceId),
+          eq(schema.contact.telegramChatId, input.chatId),
+        ),
+      )
+      .limit(1);
+
+    if (!found) {
+      throw new Error('Telegram contact upsert found no row after conflict');
+    }
+
+    // Fill in a name we never had, but never overwrite one a colleague has
+    // corrected with whatever the customer currently calls themselves.
+    if (!found.name && input.name) {
+      await tx
+        .update(schema.contact)
+        .set({ name: input.name })
+        .where(eq(schema.contact.id, found.id));
+    }
+
+    return found.id;
   }
 
   /**

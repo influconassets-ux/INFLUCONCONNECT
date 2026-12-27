@@ -13,7 +13,7 @@ import {
   type QaItem,
   type QaRun,
   type UnansweredQuestion,
-} from '../../lib/api';
+} from '@influcon/web/api';
 import { AgentRules } from '../../components/AgentRules';
 import { AgentTest } from '../../components/AgentTest';
 import { Knowledge } from '../../components/Knowledge';
@@ -184,6 +184,15 @@ export default function AssistantPage() {
           }}
         >
           Leads
+        </button>
+        <button
+          type="button"
+          className="linkish masthead__where"
+          onClick={() => {
+            router.push('/channels');
+          }}
+        >
+          Channels
         </button>
         <span className="masthead__spacer" />
         {me ? <span className="masthead__who">{me.name}</span> : null}

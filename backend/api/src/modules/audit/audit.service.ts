@@ -50,7 +50,14 @@ export type AuditAction =
   | 'agent.qa_finished'
   | 'lead.created'
   | 'lead.moved'
-  | 'lead.assigned';
+  | 'lead.assigned'
+  // Platform operations, recorded in InfluCon's own workspace rather than
+  // the customer's: the actor is an InfluCon operator and the customer's
+  // audit log is theirs to read, not a record of our administration.
+  | 'workspace.provisioned'
+  | 'workspace.owner_password_reset'
+  | 'workspace.status_changed'
+  | 'support.grant_revoked';
 
 export interface AuditEntry {
   readonly action: AuditAction;

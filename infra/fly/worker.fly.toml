@@ -1,0 +1,44 @@
+# The worker on Fly.io.
+#
+#   fly launch --no-deploy --copy-config --config infra/fly/worker.fly.toml
+#   fly deploy --config infra/fly/worker.fly.toml
+#
+# No [http_service]: this process serves nothing. It takes jobs from Redis,
+# which also means Fly cannot health-check it over HTTP — if it dies, Fly
+# restarts it, and Sentry is what tells you it happened.
+#
+# It runs no release_command either. The API's deploy owns the schema; two
+# services migrating the same database is a race nobody needs, and the
+# advisory lock in the runner exists to survive that, not to invite it.
+
+app = "influcon-worker"
+primary_region = "bom"
+
+[build]
+  dockerfile = "../docker/worker.Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  DATABASE_SSL = "true"
+  REDIS_TLS = "true"
+  LOG_LEVEL = "info"
+  OTEL_SERVICE_NAME = "influcon-worker"
+
+  # Upstash meters commands, and an idle BullMQ worker is not idle in Redis.
+  # At the five-second default these six workers re-issue their blocking read
+  # around three million times a month, which burns the whole free allowance
+  # without a customer having written anything.
+  #
+  # Raising the drain does not slow job pickup: the read is blocking, so a
+  # job that arrives wakes it at once. Two minutes also stays under Upstash's
+  # idle-connection timeout, so the socket is not torn down and rebuilt.
+  QUEUE_DRAIN_DELAY_SECONDS = "120"
+
+  # This one is a real trade-off, not a free win: a job whose machine died is
+  # reclaimed only after this long, so a customer waits that long for an
+  # answer in the rare case a worker is killed mid-job.
+  QUEUE_STALLED_INTERVAL_SECONDS = "300"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
