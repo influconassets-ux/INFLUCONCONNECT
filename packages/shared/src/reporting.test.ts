@@ -75,20 +75,20 @@ describe('redactSecrets', () => {
 
   it('removes the password from a Postgres URL and keeps the role', () => {
     const out = redactSecrets(
-      'could not connect: postgresql://influcon_app:obDwxJQ00f05ZETrNIKK@ep-x.aws.neon.tech/neondb',
+      'could not connect: postgresql://influcon_app:s3cr3tPassw0rdNotReal@ep-x.aws.neon.tech/neondb',
     );
 
     assert.match(out, /postgresql:\/\/influcon_app:<redacted>@ep-x/);
-    assert.doesNotMatch(out, /obDwxJQ/);
+    assert.doesNotMatch(out, /s3cr3tPassw0rd/);
   });
 
   it('removes the password from a rediss URL', () => {
     const out = redactSecrets(
-      'rediss://default:gQAAAAAAA0sOAAIgcDI2YTc5@noted-crane.upstash.io:6379',
+      'rediss://default:AbCdEfGhIjKlMnOpQrSt@example-crane.upstash.io:6379',
     );
 
     assert.match(out, /rediss:\/\/default:<redacted>@/);
-    assert.doesNotMatch(out, /gQAAAAAAA0sO/);
+    assert.doesNotMatch(out, /AbCdEfGhIjKl/);
   });
 
   it('removes a bearer token', () => {
