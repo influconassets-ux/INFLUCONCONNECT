@@ -48,11 +48,25 @@ export function isGeminiModel(model: string): boolean {
  * passages are already in the prompt; there is nothing to work out. So the
  * budget goes to the answer.
  *
- * Gated rather than always sent, because models before 2.5 reject the
- * field outright and a 400 here fails the whole reply over to the backup.
+ * Gated rather than always sent, because not every model accepts the
+ * field and a 400 here throws the reply away.
+ *
+ * The lite models are the trap. They look like the models that need this
+ * — same family, same version — and they are the ones that refuse it:
+ * gemini-3.5-flash-lite answers "Request contains an invalid argument"
+ * and nothing else. They also do not need it. Measured on the same
+ * request that made 3.5-flash spend 433 tokens thinking, 3.5-flash-lite
+ * spent 0 and finished with STOP.
+ *
+ * That matters more than it looks, because lite is what a backup model is
+ * usually set to. Sending the field to everything in the family would
+ * have left the primary working and the fallback dead on every call —
+ * visible only when the primary was already failing.
  */
 function thinks(model: string): boolean {
-  return /^gemini-(2\.5|3)/i.test(model.trim());
+  const name = model.trim().toLowerCase();
+  if (name.includes('-lite')) return false;
+  return /^gemini-(2\.5|3)/.test(name);
 }
 
 const responseSchema = z.object({

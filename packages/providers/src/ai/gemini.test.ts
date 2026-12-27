@@ -239,6 +239,23 @@ describe('thinking budget', () => {
     assert.equal('thinkingConfig' in config, false);
   });
 
+  /**
+   * Measured against the live API: gemini-3.5-flash-lite answers "Request
+   * contains an invalid argument" when sent this field, and spends 0
+   * thinking tokens when it is left out. Lite is the usual choice for a
+   * backup model, so getting this wrong kills the fallback on every call
+   * and shows only once the primary is already failing.
+   */
+  it('does not send the field to a lite model, which refuses it', async () => {
+    const config = await configSentFor('gemini-3.5-flash-lite');
+    assert.equal('thinkingConfig' in config, false);
+  });
+
+  it('does not send it to a 2.5 lite model either', async () => {
+    const config = await configSentFor('gemini-2.5-flash-lite');
+    assert.equal('thinkingConfig' in config, false);
+  });
+
   it('still asks for the character budget it was given', async () => {
     const config = await configSentFor('gemini-3.5-flash');
     assert.equal(config.maxOutputTokens, Math.ceil(request.maxChars / 2));
