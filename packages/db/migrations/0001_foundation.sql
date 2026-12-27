@@ -32,7 +32,37 @@ END
 $$;
 
 -- The application role must never be able to see past RLS.
-ALTER ROLE influcon_app NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE;
+--
+-- NOSUPERUSER is set separately, and its failure tolerated, because only a
+-- real superuser may touch the SUPERUSER attribute — and managed Postgres
+-- (Neon, Supabase, RDS) gives you a privileged role that is not one. Running
+-- the three portable attributes together and this one apart is what lets the
+-- same migration apply on a laptop and on a hosted database.
+--
+-- Tolerating the failure is not the same as dropping the guarantee. What
+-- matters is whether the role IS a superuser, not whether we were allowed to
+-- say so, and that is asserted below. The API and the worker check it again
+-- at startup and refuse to run if it is wrong.
+ALTER ROLE influcon_app NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+
+DO $$
+BEGIN
+  BEGIN
+    EXECUTE 'ALTER ROLE influcon_app NOSUPERUSER';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      -- Expected on managed Postgres. Verify rather than assume.
+      NULL;
+  END;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'influcon_app' AND rolsuper) THEN
+    RAISE EXCEPTION
+      'influcon_app is a superuser and this migration cannot demote it. Every '
+      'row-level security policy below would be decorative. Recreate the role '
+      'without SUPERUSER before migrating.';
+  END IF;
+END
+$$;
 
 -- Nobody gets to create objects in `public` by default.
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
