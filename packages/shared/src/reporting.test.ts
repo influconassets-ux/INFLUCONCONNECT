@@ -97,8 +97,12 @@ describe('redactSecrets', () => {
   });
 
   it('removes a Google AI key', () => {
-    const out = redactSecrets('GET /v1/models?key=AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q');
-    assert.doesNotMatch(out, /AIzaSy/);
+    // Shaped like a Google key — the prefix and the length are what the rule
+    // matches — but spelled so that no reader has to wonder whether it is
+    // one. A high-entropy invented key reads exactly like a leaked key in a
+    // diff, and the secret scanner agreed.
+    const out = redactSecrets('GET /v1/models?key=AIzaNOT_A_REAL_KEY_EXAMPLE_ONLY_000000');
+    assert.doesNotMatch(out, /AIza/);
   });
 
   it('removes a credential passed as any of the usual query parameters', () => {

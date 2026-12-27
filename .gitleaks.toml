@@ -1,0 +1,39 @@
+# Secret scanning configuration.
+#
+# The default rules are kept in full and nothing is disabled. What is listed
+# below is three exact strings, allowed by their literal value rather than by
+# path, so the rules that found them keep running everywhere — including in
+# the files these strings live in. A real credential added to either file
+# tomorrow still fails the build.
+#
+# Allowing by path would have been one line shorter and much worse: the test
+# file below exists to hold credential-shaped strings, which is precisely the
+# file where a real one would hide best.
+#
+# Gitleaks scans history, not just the working tree, so a string removed from
+# the current code still has to be listed here while the commit that
+# introduced it is in range.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Credential-shaped strings that are not credentials"
+regexes = [
+  # The character set used to generate the first operator's password, in
+  # backend/api/src/modules/console/customers.service.ts. It is every
+  # unambiguous alphanumeric — no I, l, 1, O or 0, so a password read aloud
+  # down a phone line arrives intact. High entropy because every character
+  # is distinct, which is what tripped the generic-api-key rule.
+  '''ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789''',
+
+  # Fixtures in packages/shared/src/reporting.test.ts, which tests that
+  # redactSecrets removes a Google AI key from an error message. Testing it
+  # requires a string the rule recognises as one.
+  #
+  # The first was invented but high-entropy, and read as a real leaked key
+  # to both the scanner and a human reviewer; it is still in history. The
+  # second replaced it and says what it is.
+  '''AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q''',
+  '''AIzaNOT_A_REAL_KEY_EXAMPLE_ONLY_000000''',
+]
