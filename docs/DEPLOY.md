@@ -454,7 +454,7 @@ arrangement once the contributor question is dealt with.
 | Base directory    | *(empty)*            | *(empty)*          |
 | Package directory | `frontend/dashboard` | `frontend/console` |
 | Build command     | from `netlify.toml`  | from `netlify.toml`|
-| Publish directory | *(empty)*            | *(empty)*          |
+| Publish directory | *(empty — set in `netlify.toml`)* | *(empty — set in `netlify.toml`)* |
 
 Base empty and package set, not the other way round, and the distinction is
 the one thing here worth getting right the first time. Netlify installs
@@ -468,10 +468,17 @@ install has no lockfile to read.
 The **package** directory is what names the app to deploy. It can only be
 set in the Netlify UI; there is no `netlify.toml` field for it.
 
-Publish directory stays empty for the same reason. Paths in `netlify.toml`
-resolve against the base directory, so a literal `.next` would mean the root
-`.next`, which is not where either app builds. Netlify's Next.js adapter
-locates the real one under the package directory by itself.
+**Leave the UI's publish directory field empty, in both arrangements.** Each
+`netlify.toml` sets `publish = ".next"`, and a value in that file wins over
+the UI, so a UI value is at best ignored and at worst actively wrong: with
+the CLI the base is the app folder, and `frontend/dashboard/.next` typed
+into the UI resolves to `frontend/dashboard/frontend/dashboard/.next`. That
+failure arrives *after* a completely clean compile, from the Next plugin
+rather than the build, which is a long way from where you would look.
+
+If you switch to a Git-connected build, the base becomes the repository root
+and `.next` in `netlify.toml` then means the wrong one. Change it in the
+same edit as the base, not afterwards.
 
 One consequence of two sites on one repository, worth knowing before the
 build minutes go: a push to anything under the repository root triggers a
