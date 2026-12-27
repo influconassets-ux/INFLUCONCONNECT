@@ -1,22 +1,38 @@
 # The console on Netlify.
 #
-# Set "Base directory" to frontend/console in the Netlify UI. Netlify reads
-# this file from that directory and installs from the workspace root above it,
-# which is what a pnpm workspace needs — the lockfile lives at the root and
-# this app depends on three local packages.
+# ---------------------------------------------------------------------------
+# Set "Package directory" to frontend/console in the Netlify UI. Leave "Base
+# directory" EMPTY.
+# ---------------------------------------------------------------------------
 #
-# There is no [[redirects]] proxy to the API here on purpose. The API is
-# reached through src/app/api/[...path]/route.ts, a route handler, because a
-# redirect or rewrite buffers the response and the console's streams have
-# to arrive as they happen. The route handler also keeps the session cookie
-# first-party, which is the whole reason the browser never calls the API
-# directly. See docs/DEPLOY.md.
+# That split is not a detail. Netlify installs dependencies from the base
+# directory, and this is a pnpm workspace: pnpm-lock.yaml and
+# pnpm-workspace.yaml are at the repository root, and this app depends on
+# three local packages that only resolve from there. Point the base directory
+# at this folder and the install has no lockfile to read.
+#
+# The package directory is the one that says which app to deploy. It can only
+# be set in the Netlify UI — there is no netlify.toml field for it.
+#
+# No publish directory is set here on purpose. Paths in this file resolve
+# against the base directory, which is the repository root, so ".next" would
+# mean the wrong .next. Netlify's Next.js adapter finds the real one under
+# the package directory on its own.
+#
+# There is no [[redirects]] proxy to the API either, and that is also on
+# purpose. The API is reached through src/app/api/[...path]/route.ts, a route
+# handler, because a redirect or rewrite buffers the response and the live
+# event stream has to arrive as it happens. The route handler is also what
+# keeps the session cookie first-party, which is the whole reason the browser
+# never calls the API directly. See docs/DEPLOY.md.
 
 [build]
+  # Runs from the repository root, which is what makes the filter work.
   command = "pnpm --filter @influcon/console build"
-  publish = ".next"
 
 [build.environment]
+  # Matches .nvmrc at the root. Kept here as well because the root file sits
+  # outside what a package-directory build is guaranteed to read.
   NODE_VERSION = "22"
   # Netlify's Next runtime builds and serves the app itself; a standalone
   # bundle underneath it is wasted work and a known source of trouble.

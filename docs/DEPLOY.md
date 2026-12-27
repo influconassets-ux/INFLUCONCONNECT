@@ -384,16 +384,34 @@ nothing.
 
 One Netlify site per app, both from this repository.
 
-| Setting            | Dashboard                        | Console                        |
-| ------------------ | -------------------------------- | ------------------------------ |
-| Base directory     | `frontend/dashboard`             | `frontend/console`             |
-| Build command      | from `netlify.toml`              | from `netlify.toml`            |
-| Publish directory  | `.next`                          | `.next`                        |
+| Setting           | Dashboard            | Console            |
+| ----------------- | -------------------- | ------------------ |
+| Base directory    | *(empty)*            | *(empty)*          |
+| Package directory | `frontend/dashboard` | `frontend/console` |
+| Build command     | from `netlify.toml`  | from `netlify.toml`|
+| Publish directory | *(empty)*            | *(empty)*          |
 
-Each app has its own `netlify.toml` holding the build command and Node
-version, so the only thing to set in the UI is the base directory. Netlify
-installs from the workspace root above it, which is what pnpm needs — the
-lockfile is there and each app depends on local packages.
+Base empty and package set, not the other way round, and the distinction is
+the one thing here worth getting right the first time. Netlify installs
+dependencies from the **base** directory. This is a pnpm workspace, so
+`pnpm-lock.yaml` and `pnpm-workspace.yaml` are at the repository root and
+each app depends on three local packages that resolve only from there. Set
+the base directory to the app folder — which reads as the obvious thing to
+do, and is what an earlier version of this file told you to do — and the
+install has no lockfile to read.
+
+The **package** directory is what names the app to deploy. It can only be
+set in the Netlify UI; there is no `netlify.toml` field for it.
+
+Publish directory stays empty for the same reason. Paths in `netlify.toml`
+resolve against the base directory, so a literal `.next` would mean the root
+`.next`, which is not where either app builds. Netlify's Next.js adapter
+locates the real one under the package directory by itself.
+
+One consequence of two sites on one repository, worth knowing before the
+build minutes go: a push to anything under the repository root triggers a
+build of **both** sites, whatever changed. Netlify's ignore-builds command
+fixes that when it starts to matter.
 
 Environment variables on each site:
 
