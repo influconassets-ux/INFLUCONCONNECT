@@ -5,7 +5,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { schema, sql, type Database } from '@influcon/db';
 import { TelegramClient, TelegramError } from '@influcon/providers';
 import { conflict, normaliseOrigin, notFound, validationFailed } from '@influcon/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { AppConfigService } from '../config/app-config.service';
 import { DatabaseService } from '../database/database.service';
@@ -227,12 +227,37 @@ export class ChannelService {
     }
 
     const inserted = await this.db.tenant(async (tx) => {
-      const row = await this.insertChannel(tx, {
-        kind: 'telegram',
-        externalAccountId: me.id,
-        displayName: input.displayName ?? (me.username ? `@${me.username}` : null),
-        status: 'connecting',
-      });
+      /**
+       * A row for this bot may already be here, and refusing is wrong.
+       *
+       * Turning a channel off keeps the row: it clears the credentials and
+       * sets `disconnected`, which is right, because the conversations
+       * hanging off it are the business's history and deleting the channel
+       * would orphan them. But external_account_id stays, and it carries a
+       * unique index. So the owner who turns a bot off cannot turn it back
+       * on: Try again is gone with the credentials, and Add collides.
+       *
+       * Reconnecting the row this workspace already owns is what the owner
+       * meant by pressing Add. A row held by a *different* workspace is a
+       * genuine conflict and still refuses, through insertChannel, which
+       * stays deliberately vague about who holds it.
+       */
+      const [existing] = await tx
+        .select()
+        .from(schema.channel)
+        .where(
+          and(eq(schema.channel.kind, 'telegram'), eq(schema.channel.externalAccountId, me.id)),
+        )
+        .limit(1);
+
+      const row =
+        existing ??
+        (await this.insertChannel(tx, {
+          kind: 'telegram',
+          externalAccountId: me.id,
+          displayName: input.displayName ?? (me.username ? `@${me.username}` : null),
+          status: 'connecting',
+        }));
 
       const envelope = this.encryption.encrypt(botToken, {
         purpose: CREDENTIAL_PURPOSE,
@@ -244,6 +269,11 @@ export class ChannelService {
         .set({
           credentialsEnc: envelope,
           credentialsKeyId: envelope.split('.')[1] ?? null,
+          // Reconnecting a row that was turned off or left in error: the
+          // status and the stale failure both belong to the old attempt.
+          status: 'connecting',
+          lastError: null,
+          displayName: input.displayName ?? (me.username ? `@${me.username}` : row.displayName),
         })
         .where(eq(schema.channel.id, row.id))
         .returning();
