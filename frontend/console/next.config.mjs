@@ -50,10 +50,14 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Opt-in, because a host that builds the app itself does not want it.
+  // Netlify's Next runtime assembles its own server and a standalone
+  // bundle underneath it is at best wasted work. Set the variable when
+  // containerising this app, which is the only case that needs it.
+  ...(process.env.NEXT_OUTPUT_STANDALONE === 'true' ? { output: 'standalone' } : {}),
   poweredByHeader: false,
   typescript: { ignoreBuildErrors: false },
   eslint: { ignoreDuringBuilds: false },
-  output: 'standalone',
   // The shared package ships TypeScript source, so Next compiles it here.
   transpilePackages: ['@influcon/web'],
   async headers() {

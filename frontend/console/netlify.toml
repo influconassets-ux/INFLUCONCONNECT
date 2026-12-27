@@ -1,0 +1,26 @@
+# The console on Netlify.
+#
+# Set "Base directory" to frontend/console in the Netlify UI. Netlify reads
+# this file from that directory and installs from the workspace root above it,
+# which is what a pnpm workspace needs — the lockfile lives at the root and
+# this app depends on three local packages.
+#
+# There is no [[redirects]] proxy to the API here on purpose. The API is
+# reached through src/app/api/[...path]/route.ts, a route handler, because a
+# redirect or rewrite buffers the response and the console's streams have
+# to arrive as they happen. The route handler also keeps the session cookie
+# first-party, which is the whole reason the browser never calls the API
+# directly. See docs/DEPLOY.md.
+
+[build]
+  command = "pnpm --filter @influcon/console build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Netlify's Next runtime builds and serves the app itself; a standalone
+  # bundle underneath it is wasted work and a known source of trouble.
+  NEXT_OUTPUT_STANDALONE = "false"
+
+[functions]
+  node_bundler = "esbuild"

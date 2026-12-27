@@ -55,7 +55,7 @@ services:
       # per-address rate limiting would mean nothing.
       #
       # One, not two, even though dashboard traffic arrives via a second hop
-      # through Vercel's proxy. The rate limits that matter guard the widget
+      # through Netlify's proxy. The rate limits that matter guard the widget
       # and the inbound webhooks, and those arrive here directly. Counting
       # for the longer path would mis-read the shorter one, and the shorter
       # one is the one facing the public.

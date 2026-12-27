@@ -7,8 +7,8 @@ Four providers, five pieces:
 | Postgres              | Neon                | Needs `pgvector`, `citext`, `btree_gist`, `pg_trgm`          |
 | Redis                 | Upstash             | BullMQ's job queues                                          |
 | API + workers         | Render, `singapore` | One process — see "Why one service" below            |
-| Dashboard (Next)      | Vercel              | What a salon owner uses                                      |
-| Console (Next)        | Vercel              | What InfluCon's own staff use                                |
+| Dashboard (Next)      | Netlify              | What a salon owner uses                                      |
+| Console (Next)        | Netlify              | What InfluCon's own staff use                                |
 
 Render has no India region, so Singapore is the nearest. Neon is in Mumbai;
 the hop between them is the price of the free tier.
@@ -44,7 +44,7 @@ Two more things Render's free tier will do to you:
 ## The one thing that is easy to get wrong
 
 The session cookie is `SameSite=Lax`. A browser sends a Lax cookie only back
-to the site that set it, so a dashboard on `*.vercel.app` calling an API on
+to the site that set it, so a dashboard on `*.netlify.app` calling an API on
 `*.onrender.com` would sign in successfully and then be signed out by the very next
 request — two different sites, no cookie.
 
@@ -127,9 +127,9 @@ TELEGRAM_WEBHOOK_SECRET <64 hex chars>
 GOOGLE_AI_API_KEY       <your key>
 SENTRY_DSN              https://...ingest.sentry.io/...
 API_PUBLIC_URL          https://influcon-api.onrender.com
-DASHBOARD_PUBLIC_URL    https://influcon-dashboard.vercel.app
-CONSOLE_PUBLIC_URL      https://influcon-console.vercel.app
-CORS_ALLOWED_ORIGINS    https://influcon-dashboard.vercel.app,https://influcon-console.vercel.app
+DASHBOARD_PUBLIC_URL    https://influcon-dashboard.netlify.app
+CONSOLE_PUBLIC_URL      https://influcon-console.netlify.app
+CORS_ALLOWED_ORIGINS    https://influcon-dashboard.netlify.app,https://influcon-console.netlify.app
 ```
 
 `SENTRY_DSN` is required in production and deliberately so — nobody watches a
@@ -180,17 +180,22 @@ It refuses to run a second time. Further operators are added from inside the
 console, where who added whom is recorded; a script run from a laptop records
 nothing.
 
-## 5. The two Next apps on Vercel
+## 5. The two Next apps on Netlify
 
-One Vercel project per app, both pointed at this repository.
+One Netlify site per app, both from this repository.
 
-| Setting          | Dashboard                   | Console                   |
-| ---------------- | --------------------------- | ------------------------- |
-| Root directory   | `frontend/dashboard`        | `frontend/console`        |
-| Framework        | Next.js                     | Next.js                   |
-| Install command  | `pnpm install --frozen-lockfile` | same                 |
+| Setting            | Dashboard                        | Console                        |
+| ------------------ | -------------------------------- | ------------------------------ |
+| Base directory     | `frontend/dashboard`             | `frontend/console`             |
+| Build command      | from `netlify.toml`              | from `netlify.toml`            |
+| Publish directory  | `.next`                          | `.next`                        |
 
-Environment variables on each:
+Each app has its own `netlify.toml` holding the build command and Node
+version, so the only thing to set in the UI is the base directory. Netlify
+installs from the workspace root above it, which is what pnpm needs — the
+lockfile is there and each app depends on local packages.
+
+Environment variables on each site:
 
 ```
 API_ORIGIN=https://influcon-api.onrender.com
@@ -198,11 +203,28 @@ NEXT_PUBLIC_API_BASE=/api
 NEXT_PUBLIC_API_URL=https://influcon-api.onrender.com
 ```
 
-Vercel needs to see the whole workspace to resolve `@influcon/web`, so set the
-root directory as above and leave "Include files outside root directory" on.
+### What Netlify does to the event stream
 
-`output: 'standalone'` in both `next.config.mjs` is for self-hosting and is
-ignored by Vercel. It is left in so the apps can still be containerised.
+The browser reaches the API through `src/app/api/[...path]/route.ts`, which
+on Netlify runs as a streaming function — and Netlify caps those at **60
+seconds**. So the inbox's event stream is cut once a minute.
+
+This is survivable and was checked rather than assumed: `EventSource`
+reconnects by itself, the inbox re-reads the queue on every event it then
+receives, and a 30-second fallback poll sits behind all of it. The visible
+cost is a sub-second gap once a minute.
+
+What to actually watch is **function invocations**, not the timeout. A
+dashboard left open all day costs roughly:
+
+- 60 stream reconnects an hour, and
+- 120 polled calls an hour, from the 30-second fallback.
+
+That is about 90,000 invocations a month for one person with a tab open
+during business hours, against a free-tier allowance of around 125,000. One
+user fits. Two do not. When that starts to bite, the fix is to slow the
+fallback poll while the stream is healthy rather than to pay anybody.
+
 
 ## 6. Point Telegram at the new API
 
