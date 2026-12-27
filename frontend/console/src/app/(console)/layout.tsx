@@ -27,14 +27,20 @@ const SECTIONS = [
 ] as const;
 
 /**
- * Where the customer's dashboard lives.
+ * Where the customer's dashboard lives, if we have been told.
  *
- * A different origin, so this is a plain link and not a route push. The
- * fallback is the local dev port; in any real deployment the variable is
- * set, because the two apps are on two domains.
+ * A different origin, so a plain link rather than a route push.
+ *
+ * Undefined rather than a localhost fallback when the variable is missing.
+ * The fallback used to be `http://localhost:3000`, which is right on a
+ * laptop and actively misleading anywhere else: a deployed console told a
+ * real person their dashboard was on their own machine. A sentence with no
+ * link is worse than a sentence with a working one and far better than a
+ * sentence with a wrong one.
  */
-function dashboardUrl(): string {
-  return process.env.NEXT_PUBLIC_DASHBOARD_URL ?? 'http://localhost:3000';
+function dashboardUrl(): string | undefined {
+  const url = process.env.NEXT_PUBLIC_DASHBOARD_URL?.trim();
+  return url && url.length > 0 ? url : undefined;
 }
 
 export default function ConsoleShell({ children }: { children: React.ReactNode }) {
@@ -43,6 +49,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
 
   const [me, setMe] = useState<Me | null>(null);
   const [checked, setChecked] = useState(false);
+  const [unreachable, setUnreachable] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -50,11 +57,27 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     void (async () => {
       try {
         const who = await api<Me>('/auth/me');
-        if (alive) setMe(who);
+        if (alive) {
+          setMe(who);
+          setUnreachable(null);
+        }
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           router.replace('/sign-in');
           return;
+        }
+
+        // Anything else — the API is down, the proxy has no upstream, the
+        // network dropped. This used to fall through to the "not an
+        // operator" screen below, which is a confident answer to a question
+        // we never got to ask, and it sent people looking for the wrong
+        // problem. A failed call is not a verdict about who you are.
+        if (alive) {
+          setUnreachable(
+            error instanceof ApiError
+              ? `The API answered ${error.status}.`
+              : 'No reply from the API.',
+          );
         }
       } finally {
         if (alive) setChecked(true);
@@ -88,6 +111,37 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     );
   }
 
+  if (unreachable) {
+    return (
+      <div className="shell">
+        <div className="workbench">
+          <div className="workbench__inner">
+            <section className="panel">
+              <h2 className="panel__title">The console cannot reach the API</h2>
+              <p className="panel__note">
+                {unreachable} This is not about your account — nothing has been checked yet.
+              </p>
+              <p className="panel__note">
+                If this console was deployed in the last few minutes, the usual cause is{' '}
+                <code>API_ORIGIN</code> being unset or wrong on the host, so the proxy at{' '}
+                <code>/api</code> has nowhere to forward to.
+              </p>
+              <button
+                type="button"
+                className="act"
+                onClick={() => {
+                  window.location.reload();
+                }}
+              >
+                Try again
+              </button>
+            </section>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!isOperator) {
     return (
       <div className="shell">
@@ -100,13 +154,20 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
                 part of your account, and nothing in it would show you anything about your own
                 customers.
               </p>
-              <p className="panel__note">
-                Your own dashboard is at{' '}
-                <a className="linkish" href={dashboardUrl()}>
-                  {dashboardUrl()}
-                </a>
-                .
-              </p>
+              {dashboardUrl() ? (
+                <p className="panel__note">
+                  Your own dashboard is at{' '}
+                  <a className="linkish" href={dashboardUrl()}>
+                    {dashboardUrl()}
+                  </a>
+                  .
+                </p>
+              ) : (
+                <p className="panel__note">
+                  Your own dashboard is at a different address. Whoever set this up can tell you
+                  which.
+                </p>
+              )}
             </section>
           </div>
         </div>

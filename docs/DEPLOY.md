@@ -430,11 +430,39 @@ because its Dockerfile already builds the packages in a separate step.
 
 Environment variables on each site:
 
+They are not the same on both sites. Setting one app's list on the other
+leaves a variable missing, and missing variables here fail quietly — with a
+fallback that looks like a working page.
+
+**Dashboard:**
+
 ```
 API_ORIGIN=https://influcon-api.onrender.com
 NEXT_PUBLIC_API_BASE=/api
 NEXT_PUBLIC_API_URL=https://influcon-api.onrender.com
 ```
+
+**Console:**
+
+```
+API_ORIGIN=https://influcon-api.onrender.com
+NEXT_PUBLIC_API_BASE=/api
+NEXT_PUBLIC_DASHBOARD_URL=https://influcon-dashboard.netlify.app
+```
+
+What each is for, since three of them look interchangeable and none are:
+
+- `API_ORIGIN` — server-side only. Where the `/api` route handler forwards
+  to. Never reaches the browser.
+- `NEXT_PUBLIC_API_BASE` — a **path**, `/api`, not a URL. The browser must
+  call its own origin or the `SameSite=Lax` session cookie is not sent. Put
+  the API's real URL here and sign-in appears to work, then every request
+  after it is unauthenticated.
+- `NEXT_PUBLIC_API_URL` — the API's real origin, dashboard only. It is the
+  address baked into the widget snippet an owner copies onto their website,
+  where it genuinely is a cross-origin call.
+- `NEXT_PUBLIC_DASHBOARD_URL` — console only. Where to send someone who
+  reaches the console and is not an InfluCon operator.
 
 ### What Netlify does to the event stream
 
