@@ -382,7 +382,48 @@ nothing.
 
 ## 5. The two Next apps on Netlify
 
-One Netlify site per app, both from this repository.
+One Netlify site per app. They are deployed from a laptop with the CLI, not
+by connecting the repository — see "Why the CLI" below before changing that.
+
+```bash
+pnpm netlify login        # once per machine, opens a browser
+pnpm netlify link         # once per site, from frontend/dashboard then frontend/console
+
+pnpm deploy:dashboard     # build and publish
+pnpm deploy:console
+```
+
+`pnpm deploy:preview:dashboard` publishes to a throwaway URL instead of the
+live one, which is the safer thing to run when you are unsure.
+
+### Why the CLI and not the repository
+
+Netlify's free plan allows one Git contributor on a private repository, and
+it counts identities rather than people. This repository has three: commits
+authored on a laptop, merge commits authored by the GitHub account, and a
+`Co-Authored-By` trailer. All one person and a tool, and every deploy was
+held for approval.
+
+That is fixable in Netlify's UI by matching the contributors to one team
+member. It is fixed more simply by not involving the repository at all: a
+CLI deploy uploads a build, and nothing ever reads a commit.
+
+What that costs, plainly, because it is a real trade and not a free win:
+
+- **No deploy happens unless somebody runs it.** A push to `main` changes
+  nothing that is live. This is the main thing to remember, and on a day
+  when the API is also set to `autoDeploy: false`, nothing anywhere ships
+  on its own.
+- **The build runs on your machine**, with your Node version and your
+  `node_modules`. `.nvmrc` says 22; a laptop on 20 would publish something
+  CI never saw.
+- Deploys are not tied to a commit, so the Netlify UI cannot tell you what
+  is live. Use `--message` or read `git rev-parse HEAD` before deploying.
+
+### If you connect the repository instead
+
+Settings for a Git-connected build, kept because this is the better
+arrangement once the contributor question is dealt with.
 
 | Setting           | Dashboard            | Console            |
 | ----------------- | -------------------- | ------------------ |

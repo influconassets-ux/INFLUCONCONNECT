@@ -42,3 +42,6 @@ Thumbs.db
 # Local data volumes
 .data/
 tmp/
+
+# Netlify CLI: the local site link and build cache. Machine-specific.
+.netlify/
