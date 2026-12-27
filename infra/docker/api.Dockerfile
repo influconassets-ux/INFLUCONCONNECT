@@ -40,8 +40,14 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY tsconfig.base.json ./
 COPY packages packages
 COPY backend/api backend/api
+# The worker comes too: the API can host the job workers in its own process
+# (RUN_WORKERS_IN_PROCESS), which is how this runs on a host that offers no
+# second always-on process.
+COPY backend/worker backend/worker
 
-RUN pnpm --filter "./packages/**" build && pnpm --filter @influcon/api build
+RUN pnpm --filter "./packages/**" build \
+  && pnpm --filter @influcon/worker build \
+  && pnpm --filter @influcon/api build
 
 # Re-resolve with the dev dependencies gone. `deploy` copies the workspace
 # packages in as real directories, so the result needs no symlinks back into

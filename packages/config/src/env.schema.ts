@@ -103,6 +103,16 @@ export const envSchema = z
     /** InfluCon's own console: a separate app on a separate origin. */
     CONSOLE_PUBLIC_URL: optional(z.string().url()),
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+    /**
+     * Run the job workers inside the API process instead of their own.
+     *
+     * Off by default, and that default is the right one: the two are
+     * separated so that a slow model call cannot consume the request threads
+     * staff are waiting on, and so that a crash in one does not take the
+     * other with it. Switch it on only where a host offers no second
+     * always-on process and the choice is between this and no AI replies.
+     */
+    RUN_WORKERS_IN_PROCESS: booleanish.prefault('false'),
 
     // --- PostgreSQL ---------------------------------------------------------
     DATABASE_URL: postgresUrl('DATABASE_URL'),

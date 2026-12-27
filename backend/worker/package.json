@@ -24,5 +24,14 @@
     "@types/node": "^22.10.2",
     "@types/pg": "^8.23.1",
     "typescript": "^5.7.2"
+  },
+  "main": "./dist/main.js",
+  "types": "./dist/main.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/main.d.ts",
+      "require": "./dist/main.js",
+      "default": "./dist/main.js"
+    }
   }
 }
