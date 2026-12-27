@@ -14,17 +14,13 @@
 # The package directory is the one that says which app to deploy. It can only
 # be set in the Netlify UI — there is no netlify.toml field for it.
 #
-# The publish directory is set here, not in the Netlify UI, because a value
-# in this file wins over the UI and the two resolve differently.
-#
-# ".next" is relative to the build's base directory. A CLI deploy runs from
-# this folder, so it means frontend/dashboard/.next, which is right. Setting
-# the UI field to "frontend/dashboard/.next" as well produces
-# frontend/dashboard/frontend/dashboard/.next and the build fails at the very
-# end, after a clean compile — leave that field empty.
-#
-# A Git-connected build runs with the base at the repository root instead,
-# where this would mean the wrong .next. Change it with the base, not after.
+# No publish directory, here or in the Netlify UI. Netlify's Next adapter
+# locates the build output under the package directory by itself, and every
+# attempt to state it by hand has been wrong: a path relative to this file
+# resolves against the base directory, which is the repository root, and a
+# path typed into the UI is concatenated onto whatever base the build used.
+# Both failures arrive after a clean compile, from the adapter rather than
+# the build, which is a long way from where you would look.
 #
 # There is no [[redirects]] proxy to the API either, and that is also on
 # purpose. The API is reached through src/app/api/[...path]/route.ts, a route
@@ -34,7 +30,6 @@
 # never calls the API directly. See docs/DEPLOY.md.
 
 [build]
-  publish = ".next"
   # Runs from the repository root, which is what makes the filter work.
   #
   # The trailing "..." is load-bearing, not a typo. It tells pnpm to build

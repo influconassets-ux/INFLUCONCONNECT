@@ -382,72 +382,56 @@ nothing.
 
 ## 5. The two Next apps on Netlify
 
-One Netlify site per app. They are deployed from a laptop with the CLI, not
-by connecting the repository — see "Why the CLI" below before changing that.
+One Netlify site per app, both built by Netlify from this repository.
 
-```bash
-pnpm netlify login        # once per machine, opens a browser
-pnpm netlify link         # once per site, from frontend/dashboard then frontend/console
+### Do not build these locally on Windows
 
-pnpm deploy:dashboard     # build and publish
-pnpm deploy:console
-```
+There are `pnpm deploy:dashboard` / `pnpm deploy:console` scripts and they
+work on macOS and Linux. On Windows they do not, and the way they fail is
+worth writing down, because each failure looks like a configuration mistake
+and none of them is.
 
-`pnpm deploy:preview:dashboard` publishes to a throwaway URL instead of the
-live one, which is the safer thing to run when you are unsure.
+`@netlify/plugin-nextjs` is written for Netlify's own Linux builders.
+Running it on Windows, against a pnpm workspace, produced three failures in
+a row:
 
-### On Windows, deploy from an Administrator shell
+1. **`EPERM: operation not permitted, symlink`**, thousands of times. The
+   plugin sets `output: 'standalone'` whatever the app config says, and the
+   standalone step reproduces `node_modules` as symlinks. Windows refuses
+   without Developer Mode or elevation. Fixable — turn on Developer Mode —
+   and the next one appears.
+2. **`Your publish directory was not found at
+   ...\frontend\dashboard\frontend\dashboard\.next`.** A path from the UI
+   concatenated onto a base the CLI had already set to the app folder.
+3. **A deploy that reports `ready` and serves 404 for everything**, including
+   `/_next/static`. `netlify api listSiteDeploys` showed `functions: []` —
+   the adapter ran, emitted no server handler, and did not say so. The build
+   flags showed `packagePath: frontend\dashboard`, with backslashes, in a
+   plugin that joins paths with forward slashes.
 
-`pnpm deploy:*` fails on an ordinary Windows terminal with a wall of
-`EPERM: operation not permitted, symlink`, ending in `Build error occurred`.
+The third has no workaround short of building on Linux. Use a Git-connected
+build, which does exactly that.
 
-It is not a configuration mistake and `NEXT_OUTPUT_STANDALONE=false` does not
-prevent it. Netlify's Next.js Runtime sets `output: 'standalone'` itself,
-whatever the app's config says, because that is how it packages the app. The
-standalone step then reproduces `node_modules` as symlinks — thousands of
-them under pnpm — and Windows refuses to create a symlink without elevation.
+### The Git contributor block, and how to clear it
 
-A plain `pnpm --filter @influcon/dashboard... build` is unaffected, because
-nothing turns standalone on there. Only the Netlify build does.
+This is what sent us down the local-build road in the first place, and it is
+one click.
 
-Two ways through, both one-time:
-
-- **Developer Mode on** — Settings › System › For developers › Developer
-  Mode. Permits symlinks for every program, permanently. The better fix.
-- **Run the terminal as Administrator** for the deploy. Faster, and has to be
-  remembered every time.
-
-Neither is needed on a Mac or Linux, and neither is needed for a
-Git-connected build, which runs on Netlify's own Linux machines.
-
-### Why the CLI and not the repository
-
-Netlify's free plan allows one Git contributor on a private repository, and
-it counts identities rather than people. This repository has three: commits
+Netlify's free plan allows one Git contributor on a private repository and
+counts identities rather than people. This repository has three — commits
 authored on a laptop, merge commits authored by the GitHub account, and a
-`Co-Authored-By` trailer. All one person and a tool, and every deploy was
-held for approval.
+`Co-Authored-By` trailer — so deploys are held with *Build blocked:
+Unrecognized Git contributor*.
 
-That is fixable in Netlify's UI by matching the contributors to one team
-member. It is fixed more simply by not involving the repository at all: a
-CLI deploy uploads a build, and nothing ever reads a commit.
+On the site's **Deploys** page, find the blocked deploy and choose **Start
+approval process**, then **Approve and match with existing team member**,
+then your own account. Both identities are then recorded as one person and
+later deploys go straight through.
 
-What that costs, plainly, because it is a real trade and not a free win:
+Team-wide alternative: **Team settings › Access & security › Visitor access
+› Auto-approve deploys from non-team members**.
 
-- **No deploy happens unless somebody runs it.** A push to `main` changes
-  nothing that is live. This is the main thing to remember, and on a day
-  when the API is also set to `autoDeploy: false`, nothing anywhere ships
-  on its own.
-- **The build runs on your machine**, with your Node version and your
-  `node_modules`. `.nvmrc` says 22; a laptop on 20 would publish something
-  CI never saw.
-- Deploys are not tied to a commit, so the Netlify UI cannot tell you what
-  is live. Use `--message` or read `git rev-parse HEAD` before deploying.
-
-### If you connect the repository instead
-
-Settings for a Git-connected build, kept because this is the better
-arrangement once the contributor question is dealt with.
+### Site settings
 
 | Setting           | Dashboard            | Console            |
 | ----------------- | -------------------- | ------------------ |
@@ -468,17 +452,13 @@ install has no lockfile to read.
 The **package** directory is what names the app to deploy. It can only be
 set in the Netlify UI; there is no `netlify.toml` field for it.
 
-**Leave the UI's publish directory field empty, in both arrangements.** Each
-`netlify.toml` sets `publish = ".next"`, and a value in that file wins over
-the UI, so a UI value is at best ignored and at worst actively wrong: with
-the CLI the base is the app folder, and `frontend/dashboard/.next` typed
-into the UI resolves to `frontend/dashboard/frontend/dashboard/.next`. That
-failure arrives *after* a completely clean compile, from the Next plugin
-rather than the build, which is a long way from where you would look.
-
-If you switch to a Git-connected build, the base becomes the repository root
-and `.next` in `netlify.toml` then means the wrong one. Change it in the
-same edit as the base, not afterwards.
+**Leave the publish directory empty**, in the UI and in `netlify.toml`.
+Netlify's Next adapter finds the build output under the package directory by
+itself, and every attempt here to state it by hand has been wrong — a path
+in `netlify.toml` resolves against the base directory, and a path in the UI
+is concatenated onto whatever base the build used. Both produce
+`frontend/dashboard/frontend/dashboard/.next`, and both fail after a clean
+compile, from the adapter rather than the build.
 
 One consequence of two sites on one repository, worth knowing before the
 build minutes go: a push to anything under the repository root triggers a
