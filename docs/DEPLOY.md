@@ -412,24 +412,45 @@ a row:
 The third has no workaround short of building on Linux. Use a Git-connected
 build, which does exactly that.
 
-### The Git contributor block, and how to clear it
+### The Git contributor block, and what actually clears it
 
-This is what sent us down the local-build road in the first place, and it is
-one click.
+This is what sent us down the local-build road, and the obvious fix does not
+work. Read the error wording closely:
 
-Netlify's free plan allows one Git contributor on a private repository and
-counts identities rather than people. This repository has three — commits
-authored on a laptop, merge commits authored by the GitHub account, and a
-`Co-Authored-By` trailer — so deploys are held with *Build blocked:
-Unrecognized Git contributor*.
+> Build blocked: Unrecognized Git contributor. This plan allows only verified
+> account members to push to **private repos**.
 
-On the site's **Deploys** page, find the blocked deploy and choose **Start
-approval process**, then **Approve and match with existing team member**,
-then your own account. Both identities are then recorded as one person and
-later deploys go straight through.
+Netlify's free plan counts identities, not people. This repository had three
+— commits authored on a laptop under a college address, merge commits
+authored by the GitHub account, and a `Co-Authored-By` trailer — so every
+deploy was held.
 
-Team-wide alternative: **Team settings › Access & security › Visitor access
-› Auto-approve deploys from non-team members**.
+Three things were tried. Only the last one worked.
+
+1. **Connecting the GitHub account** under _Team settings › Members › Git
+   contributors_. Necessary, not sufficient. It tells Netlify who you are; it
+   does not tell it that these commits are yours.
+2. **Re-authoring the commits** to the address on the connected GitHub
+   account, and pushing again. Still blocked. Worth knowing, because the
+   obvious next step — adding the original address to the GitHub account —
+   needs a verification mail, and a college address that has lapsed will never
+   receive it.
+3. **Making the repository public.** The restriction is scoped to private
+   repositories, and the next push built first time.
+
+Before making a repository public, check what is in it. Here: `.env` is
+untracked, the only tracked env file is `.env.example` and it holds
+placeholders, and gitleaks is clean across the whole history. Real secrets
+live in Render, Neon, Upstash and Netlify. If any of that stops being true,
+this stops being a safe answer.
+
+Netlify caches the repository's visibility from when the site was linked.
+After flipping it public, push a commit — the build that follows picks up the
+new visibility.
+
+Staying private means a paid plan, or the per-deploy approval route if your
+plan offers it: the **Deploys** page, **Start approval process**, **Approve
+and match with existing team member**.
 
 ### Site settings
 
