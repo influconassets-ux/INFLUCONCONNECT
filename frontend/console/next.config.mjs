@@ -9,7 +9,14 @@
  */
 
 const isProduction = process.env.NODE_ENV === 'production';
-const apiOrigin = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+/**
+ * The API's own origin, for the connect-src directive. Deployed, the browser
+ * talks to `/api` on this very origin, which `'self'` already covers, and a
+ * bare path is not a valid CSP source expression — so a non-absolute value
+ * is dropped rather than emitted for the browser to discard.
+ */
+const apiBase = process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:4000';
+const apiOrigin = /^https?:\/\//.test(apiBase) ? apiBase : '';
 
 const csp = [
   "default-src 'self'",
@@ -21,7 +28,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self' ${apiOrigin}`,
+  `connect-src 'self' ${apiOrigin}`.trim(),
   "manifest-src 'self'",
   'upgrade-insecure-requests',
 ].join('; ');

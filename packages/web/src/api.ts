@@ -9,7 +9,24 @@
 
 import type { LeadScore, LeadSignal, LeadStage } from '@influcon/shared/lead';
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+/**
+ * Where the browser sends these calls.
+ *
+ * Deployed, this is a path on the app's own origin (`/api`), served by the
+ * route handler that proxies to the API. That is not indirection for its own
+ * sake: the session cookie is `SameSite=Lax`, so it is only ever sent to the
+ * site that set it, and a dashboard that called the API on another host
+ * would be signed out on the very next request.
+ *
+ * Locally it is left unset and points straight at the API, because
+ * `localhost:3000` and `localhost:4000` are the same site — a difference of
+ * port is not a difference of site, so the cookie travels there already.
+ *
+ * This is deliberately NOT `NEXT_PUBLIC_API_URL`. That one is the API's real
+ * public origin, which the widget snippet needs, because the snippet runs on
+ * the customer's own website where a path of ours means nothing.
+ */
+const BASE = process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:4000';
 
 export class ApiError extends Error {
   constructor(

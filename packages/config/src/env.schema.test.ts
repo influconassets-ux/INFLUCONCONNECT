@@ -79,3 +79,89 @@ describe('environment booleans', () => {
     }
   });
 });
+
+/**
+ * What production insists on.
+ *
+ * These checks are the last thing standing between a half-configured
+ * deployment and real customers, so the rule they encode is worth stating
+ * plainly: a feature's secrets are required when that feature is switched
+ * on, and the obligations that are not features are required always.
+ *
+ * The tests matter in both directions. A deployment that does not offer
+ * WhatsApp must be able to start — demanding Meta's secrets from it only
+ * teaches people to invent values, and an invented app secret is worse than
+ * an absent one, because it fails every signature check silently while
+ * reading as configured. Equally, switching the feature on must bring the
+ * requirement back, or the gate is just a way around the gate.
+ */
+
+/** Everything production demands regardless of which features are on. */
+const PRODUCTION = {
+  ...MINIMAL,
+  NODE_ENV: 'production',
+  SESSION_COOKIE_SECURE: 'true',
+  DATABASE_SSL: 'true',
+  TELEGRAM_WEBHOOK_SECRET: 'x'.repeat(64),
+  SENTRY_DSN: 'https://abc@o1.ingest.sentry.io/2',
+} as const;
+
+/** The fields a failed parse complained about. */
+function failures(overrides: Record<string, string>): string[] {
+  const result = envSchema.safeParse({ ...PRODUCTION, ...overrides });
+  return result.success ? [] : result.error.issues.map((issue) => String(issue.path[0]));
+}
+
+describe('production requirements', () => {
+  it('starts without WhatsApp or payments, because neither is switched on', () => {
+    assert.deepEqual(failures({}), []);
+  });
+
+  it('demands Meta secrets once WhatsApp is switched on', () => {
+    const missing = failures({ WHATSAPP_ENABLED: 'true' });
+    assert.deepEqual(missing.sort(), ['META_APP_SECRET', 'META_WEBHOOK_VERIFY_TOKEN']);
+  });
+
+  it('accepts WhatsApp once its secrets are supplied', () => {
+    assert.deepEqual(
+      failures({
+        WHATSAPP_ENABLED: 'true',
+        META_APP_SECRET: 'm'.repeat(32),
+        META_WEBHOOK_VERIFY_TOKEN: 'v'.repeat(32),
+      }),
+      [],
+    );
+  });
+
+  it('demands Razorpay secrets once billing is switched on', () => {
+    const missing = failures({ BILLING_ENABLED: 'true' });
+    assert.deepEqual(missing.sort(), [
+      'RAZORPAY_KEY_ID',
+      'RAZORPAY_KEY_SECRET',
+      'RAZORPAY_WEBHOOK_SECRET',
+    ]);
+  });
+
+  it('always demands the Telegram webhook secret, which is not optional on a live host', () => {
+    // Without it the API cannot tell a real Telegram callback from anybody
+    // else's POST to the same URL.
+    assert.deepEqual(failures({ TELEGRAM_WEBHOOK_SECRET: '' }), ['TELEGRAM_WEBHOOK_SECRET']);
+  });
+
+  it('always demands somewhere to report errors', () => {
+    assert.deepEqual(failures({ SENTRY_DSN: '' }), ['SENTRY_DSN']);
+  });
+
+  it('still refuses plain-HTTP cookies, plain-text database links and http origins', () => {
+    assert.deepEqual(failures({ SESSION_COOKIE_SECURE: 'false' }), ['SESSION_COOKIE_SECURE']);
+    assert.deepEqual(failures({ DATABASE_SSL: 'false' }), ['DATABASE_SSL']);
+    assert.deepEqual(failures({ CORS_ALLOWED_ORIGINS: 'http://app.example.com' }), [
+      'CORS_ALLOWED_ORIGINS',
+    ]);
+  });
+
+  it('asks nothing extra of development, which has no secrets to lose', () => {
+    const result = envSchema.safeParse({ ...MINIMAL, NODE_ENV: 'development' });
+    assert.equal(result.success, true);
+  });
+});
