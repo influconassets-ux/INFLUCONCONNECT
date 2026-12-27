@@ -396,6 +396,30 @@ pnpm deploy:console
 `pnpm deploy:preview:dashboard` publishes to a throwaway URL instead of the
 live one, which is the safer thing to run when you are unsure.
 
+### On Windows, deploy from an Administrator shell
+
+`pnpm deploy:*` fails on an ordinary Windows terminal with a wall of
+`EPERM: operation not permitted, symlink`, ending in `Build error occurred`.
+
+It is not a configuration mistake and `NEXT_OUTPUT_STANDALONE=false` does not
+prevent it. Netlify's Next.js Runtime sets `output: 'standalone'` itself,
+whatever the app's config says, because that is how it packages the app. The
+standalone step then reproduces `node_modules` as symlinks — thousands of
+them under pnpm — and Windows refuses to create a symlink without elevation.
+
+A plain `pnpm --filter @influcon/dashboard... build` is unaffected, because
+nothing turns standalone on there. Only the Netlify build does.
+
+Two ways through, both one-time:
+
+- **Developer Mode on** — Settings › System › For developers › Developer
+  Mode. Permits symlinks for every program, permanently. The better fix.
+- **Run the terminal as Administrator** for the deploy. Faster, and has to be
+  remembered every time.
+
+Neither is needed on a Mac or Linux, and neither is needed for a
+Git-connected build, which runs on Netlify's own Linux machines.
+
 ### Why the CLI and not the repository
 
 Netlify's free plan allows one Git contributor on a private repository, and
