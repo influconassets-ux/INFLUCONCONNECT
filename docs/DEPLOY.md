@@ -161,6 +161,25 @@ Watch the hours. Awake around the clock spends ~730 of the 750 free instance
 hours in the month. That is the whole budget for the workspace, so do not add
 a second free service and expect either to survive to the 30th.
 
+## 4b. Create the first InfluCon operator
+
+The database is empty, so there is nobody to sign in as — and the console is
+where customers get onboarded. `seed-dev` cannot help here: it writes a known
+password and refuses to run against anything but a local host.
+
+From the Render shell (**Dashboard → your service → Shell**):
+
+```bash
+node --experimental-strip-types scripts/bootstrap-admin.mts ops@influcon.in "InfluCon Operations"
+```
+
+It prints a generated password once. Copy it before closing the shell —
+nothing stores it and no route reads it back.
+
+It refuses to run a second time. Further operators are added from inside the
+console, where who added whom is recorded; a script run from a laptop records
+nothing.
+
 ## 5. The two Next apps on Vercel
 
 One Vercel project per app, both pointed at this repository.
