@@ -1,7 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 
-import { isAppError } from '@influcon/shared';
+import { isAppError, reportError } from '@influcon/shared';
 
 import { currentRequestId } from './request-context';
 
@@ -39,6 +39,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (logLevel === 'error') {
       this.logger.error(logPayload, message);
+
+      // Only server faults. A 404 or a failed login is the system working,
+      // and an alert channel that carries them is one nobody reads.
+      //
+      // The request id is the tag that matters: it is the one value the
+      // client was given, so "it broke and it said req-abc123" leads straight
+      // to the event. Of the error's own context only the workspace id is
+      // forwarded — it is a random uuid, while the rest of that object is
+      // free-form and may quote the request.
+      const workspaceId = typeof context.workspaceId === 'string' ? context.workspaceId : undefined;
+      reportError(exception, { requestId, code, status, workspaceId });
     } else {
       this.logger.warn(logPayload, message);
     }

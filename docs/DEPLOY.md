@@ -280,7 +280,31 @@ CORS_ALLOWED_ORIGINS    https://influcon-dashboard.netlify.app,https://influcon-
 ```
 
 `SENTRY_DSN` is required in production and deliberately so — nobody watches a
-log file at eleven at night. A free Sentry project takes two minutes.
+log file at eleven at night. A free Sentry project takes two minutes: sign up,
+pick the **Node.js** platform, and copy the DSN from **Settings → Projects →
+Client Keys**. Ignore the setup snippet it offers; the wiring is already in
+`backend/api/src/common/sentry.ts`.
+
+What gets sent, and what does not, is worth knowing before pointing this at a
+real project. Only two things are reported: an HTTP response that was a 5xx,
+and a job that exhausted its retries — which is to say, a customer who never
+got an answer. A 404 or a failed login is the system working.
+
+Everything the SDK would collect about people is switched off explicitly, and
+has to be. Sentry v11 reversed the old default: `sendDefaultPii` is gone, and
+request bodies, cookies, headers, database query parameters, queue job
+arguments, stack-frame locals and — the one that matters most here — AI
+prompts and completions are all collected unless refused. In this product
+those are the customer's message and the reply we wrote back. The refusal is
+written out in full against `ExhaustiveDataCollection`, so that a later SDK
+version adding a new category breaks the build instead of quietly turning it
+on.
+
+On top of that, every event is passed through `redactSecrets` before it
+leaves the process. Telegram puts the bot token in the URL path, so an
+ordinary network error quotes a credential; `pg` and `ioredis` quote
+connection strings with the password in them. Verified on the wire against a
+local endpoint standing in for Sentry, not assumed.
 
 `META_*` and `RAZORPAY_*` are **not** required, because `WHATSAPP_ENABLED` and
 `BILLING_ENABLED` both default to false. Switch either on and its secrets

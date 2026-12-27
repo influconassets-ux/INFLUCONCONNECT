@@ -9,6 +9,7 @@ import { loadEnv } from '@influcon/config';
 
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { initSentry } from './common/sentry';
 
 /**
  * API bootstrap.
@@ -21,6 +22,11 @@ async function bootstrap(): Promise<void> {
   // A service that discovers a missing secret after accepting its first
   // request has already failed.
   const env = loadEnv();
+
+  // Before anything else can fail. An exception during startup — a bad
+  // connection string, a missing migration — is exactly the one worth
+  // reporting, and it is the one a reporter started later would miss.
+  const reporting = initSentry(env);
 
   const adapter = new FastifyAdapter({
     // Cap the request body globally. Uploads go through a separate,
@@ -115,6 +121,11 @@ async function bootstrap(): Promise<void> {
 
   const log = new NestLogger('Bootstrap');
   log.log(`API listening on port ${env.API_PORT} (${env.NODE_ENV})`);
+  log.log(
+    reporting
+      ? 'Error reporting to Sentry is on.'
+      : 'Error reporting is off: no SENTRY_DSN. Errors go to the log only.',
+  );
 
   /*
    * Optionally, the job workers in this very process.

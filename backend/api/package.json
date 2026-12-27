@@ -28,6 +28,8 @@
     "@nestjs/platform-fastify": "^11.0.1",
     "@nestjs/terminus": "^11.0.0",
     "@node-rs/argon2": "^2.0.2",
+    "@opentelemetry/api": "1.10.0",
+    "@sentry/node": "^11.29.0",
     "bullmq": "^5.34.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",

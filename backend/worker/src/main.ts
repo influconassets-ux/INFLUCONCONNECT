@@ -4,6 +4,7 @@ import pino from 'pino';
 
 import { loadEnv } from '@influcon/config';
 import { configureTypeParsers, createPool } from '@influcon/db';
+import { reportError } from '@influcon/shared';
 
 import {
   AI_WORKER_OPTIONS,
@@ -219,6 +220,16 @@ async function bootstrap(installSignalHandlers = true): Promise<RunningWorkers> 
   for (const worker of workers) {
     worker.on('failed', (job, error) => {
       logger.error({ queue: worker.name, job: job?.id, err: error }, 'Job failed');
+
+      // A failed job is a customer whose message was never answered, which
+      // makes it the failure most worth seeing. BullMQ catches these itself,
+      // so they never reach the process-level handlers and would otherwise
+      // exist only in a log nobody is watching at 9pm on a Sunday.
+      //
+      // Reported through @influcon/shared rather than a vendor SDK: the API
+      // installs the reporter, and running standalone with none installed
+      // this is a no-op.
+      reportError(error, { queue: worker.name, jobId: job?.id });
     });
     worker.on('error', (error) => {
       logger.error({ queue: worker.name, err: error }, 'Worker error');
