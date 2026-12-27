@@ -75,8 +75,13 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
 
+# Copied separately from the deployed package, and mode-set here rather than
+# relying on the checkout: a git clone on Windows does not preserve the
+# execute bit, and the failure it causes appears only at container start.
+COPY --chmod=0755 infra/docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+
 USER node
 EXPOSE 4000
 
-ENTRYPOINT ["dumb-init", "--"]
+ENTRYPOINT ["dumb-init", "--", "/usr/local/bin/entrypoint.sh"]
 CMD ["node", "dist/main.js"]

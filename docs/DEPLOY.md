@@ -314,6 +314,25 @@ next person, as configured.
 
 The first build takes ten to fifteen minutes. 0.1 CPU compiles slowly.
 
+### Where the migrations run, and why not where they should
+
+Migrations belong in a pre-deploy step, so that a failure stops the release
+before the new version serves a request against a schema it does not match.
+Render documents `preDeployCommand` as "available for paid web services,
+private services, and background workers". This is a free one, so the field
+is not available — and being ignored rather than rejected is the outcome to
+fear, since the service would then start happily against an unmigrated
+database.
+
+So the container's entrypoint runs them instead, immediately before `exec`ing
+the API, switched on by `RUN_MIGRATIONS_ON_BOOT`. The cost is honest: this
+happens on every boot rather than once per release, and a free instance boots
+often because Render stops it after fifteen idle minutes. The runner is built
+for that — session advisory lock, checksummed ledger, does nothing when there
+is nothing to do — so the ordinary case is two queries. It is still the wrong
+place. Move it back to `preDeployCommand` the day this service is paid for,
+and turn the flag off in the same change.
+
 ### Keep it awake
 
 A free service sleeps after 15 minutes without traffic and takes about a
@@ -335,17 +354,27 @@ a second free service and expect either to survive to the 30th.
 ## 4b. Create the first InfluCon operator
 
 The database is empty, so there is nobody to sign in as — and the console is
-where customers get onboarded. `seed-dev` cannot help here: it writes a known
+where customers get onboarded. `seed-dev` cannot help: it writes a known
 password and refuses to run against anything but a local host.
 
-From the Render shell (**Dashboard → your service → Shell**):
+**Run this from your own machine, not from Render.** A free web service has
+no shell: Render's SSH-and-Shell page marks both unsupported for free web
+services, and one-off jobs are unavailable too. That turns out not to matter,
+because the database is Neon rather than something inside Render's private
+network, so a laptop can reach it directly with the same credentials the
+service uses.
 
 ```bash
-node --experimental-strip-types scripts/bootstrap-admin.mts ops@influcon.in "InfluCon Operations"
+cd backend/api
+DATABASE_MIGRATION_URL='postgresql://neondb_owner:...@ep-...neon.tech/neondb?sslmode=require' \
+  node --experimental-strip-types scripts/bootstrap-admin.mts ops@influcon.in "InfluCon Operations"
 ```
 
-It prints a generated password once. Copy it before closing the shell —
-nothing stores it and no route reads it back.
+Use the **direct** (non-pooled) URL, the one without `-pooler`. Note the
+leading space if your shell is configured to keep credentials out of history.
+
+It prints a generated password once. Copy it immediately — nothing stores it
+and no route reads it back.
 
 It refuses to run a second time. Further operators are added from inside the
 console, where who added whom is recorded; a script run from a laptop records

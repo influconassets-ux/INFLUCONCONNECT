@@ -35,14 +35,27 @@ services:
     healthCheckPath: /health
     autoDeploy: false
 
-    # Migrations run before the new version takes traffic. A failure here
-    # stops the release rather than leaving the schema half-moved.
-    preDeployCommand: node node_modules/@influcon/db/dist/migrate.js
+    # There is no preDeployCommand here, and its absence is the point.
+    #
+    # Migrations belong in one: a failure there stops the release before the
+    # new version takes traffic. Render documents it as "available for paid
+    # web services, private services, and background workers", and this is a
+    # free one, so the field would be rejected or ignored — and ignored is
+    # the dangerous outcome, since the service would then start against a
+    # schema nobody migrated.
+    #
+    # Instead the container's entrypoint migrates before exec'ing the API,
+    # switched on by RUN_MIGRATIONS_ON_BOOT below. Put this back the day this
+    # service is paid for, and turn that flag off in the same change.
 
     envVars:
       - key: NODE_ENV
         value: production
       - key: RUN_WORKERS_IN_PROCESS
+        value: 'true'
+      # Read by the container entrypoint, not by the application. See the
+      # note above about preDeployCommand being paid-only.
+      - key: RUN_MIGRATIONS_ON_BOOT
         value: 'true'
       - key: DATABASE_SSL
         value: 'true'
