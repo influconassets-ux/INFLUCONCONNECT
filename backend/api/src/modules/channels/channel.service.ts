@@ -702,11 +702,28 @@ async function currentWorkspaceId(tx: Database): Promise<string> {
   return workspaceId;
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === '23505'
-  );
+/**
+ * Whether Postgres refused a write because a unique index already held it.
+ *
+ * The `23505` lives on the error pg raises, and drizzle does not hand that
+ * one up: it wraps it in a DrizzleQueryError and puts the original on
+ * `cause`. Checking only the object we are given therefore never matched,
+ * and the single case this function exists to catch — connecting a bot
+ * that is already connected — fell through to the generic handler as a
+ * 500. The owner saw a server error for something they had done, and the
+ * message that would have told them so was already written.
+ *
+ * So the chain is walked. Bounded, because `cause` is attacker-adjacent
+ * data in the general case and a cycle here would hang the request.
+ */
+export function isUniqueViolation(error: unknown): boolean {
+  let current: unknown = error;
+
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (typeof current !== 'object' || current === null) return false;
+    if ((current as { code?: unknown }).code === '23505') return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+
+  return false;
 }
