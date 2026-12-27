@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import { ExtractiveChatProvider } from './extractive.ts';
 import { ModelPool } from './pool.ts';
+import { chatProviderFor, defaultModel } from './select.ts';
 import { buildSourceBlock, buildSystemPrompt, buildUserPrompt } from './prompt.ts';
 import type { ChatProvider, Completion, CompletionRequest } from './types.ts';
 
@@ -226,5 +227,33 @@ describe('the prompt', () => {
     const prompt = buildUserPrompt(request({ history }));
     assert.match(prompt, /turn 11/);
     assert.doesNotMatch(prompt, /turn 0\b/);
+  });
+});
+
+describe('defaultModel', () => {
+  it('names Anthropic when that key is present', () => {
+    assert.equal(defaultModel({ anthropicApiKey: 'k', timeoutMs: 1 }), 'claude-sonnet-5-6');
+  });
+
+  it('names Anthropic when both keys are present', () => {
+    assert.equal(
+      defaultModel({ anthropicApiKey: 'k', googleAiApiKey: 'g', timeoutMs: 1 }),
+      'claude-sonnet-5-6',
+    );
+  });
+
+  /**
+   * The bug this prevents: a deployment holding only a Google key would
+   * default every new workspace to a vendor it has no key for, the pool
+   * would skip it, and every customer would be answered by the extractive
+   * provider quoting source text back at them.
+   */
+  it('names Gemini when only the Google key is present', () => {
+    assert.equal(defaultModel({ googleAiApiKey: 'g', timeoutMs: 1 }), 'gemini-3.5-flash');
+  });
+
+  it('routes its own answer to a configured provider', () => {
+    const keys = { googleAiApiKey: 'g', timeoutMs: 1 };
+    assert.equal(chatProviderFor(defaultModel(keys), keys).configured, true);
   });
 });

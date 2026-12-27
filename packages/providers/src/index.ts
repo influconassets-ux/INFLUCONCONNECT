@@ -56,4 +56,4 @@ export type {
 
 export { GeminiChatProvider, isGeminiModel, type GeminiOptions } from './ai/gemini.ts';
 
-export { chatProviderFor, type ProviderKeys } from './ai/select.ts';
+export { chatProviderFor, defaultModel, type ProviderKeys } from './ai/select.ts';

@@ -198,3 +198,49 @@ describe('GeminiChatProvider', () => {
     );
   });
 });
+
+/**
+ * Gemini 2.5 and 3.x reason before answering out of `maxOutputTokens`.
+ * Measured against the live API on gemini-3.5-flash with a 450-token
+ * budget: 433 thinking, 12 answer, finishReason MAX_TOKENS, and the reply
+ * reaching the customer was "A haircut and styling for women is Rs 800.
+ * Please".
+ */
+describe('thinking budget', () => {
+  async function configSentFor(model: string): Promise<Record<string, unknown>> {
+    const { calls } = stub({
+      body: { candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] },
+    });
+    await new GeminiChatProvider({
+      apiKey: 'k',
+      model,
+      timeoutMs: 5_000,
+      baseUrl: BASE,
+    }).complete(request, AbortSignal.timeout(5_000));
+    const body = JSON.parse(await calls[0]!.text()) as {
+      generationConfig: Record<string, unknown>;
+    };
+    return body.generationConfig;
+  }
+
+  it('turns thinking off for a 3.x model, so the budget pays for the answer', async () => {
+    const config = await configSentFor('gemini-3.5-flash');
+    assert.deepEqual(config.thinkingConfig, { thinkingBudget: 0 });
+  });
+
+  it('turns thinking off for a 2.5 model', async () => {
+    const config = await configSentFor('gemini-2.5-flash');
+    assert.deepEqual(config.thinkingConfig, { thinkingBudget: 0 });
+  });
+
+  /** Older models reject the field, and a 400 fails the whole reply over. */
+  it('does not send the field to a model that would reject it', async () => {
+    const config = await configSentFor('gemini-1.5-flash');
+    assert.equal('thinkingConfig' in config, false);
+  });
+
+  it('still asks for the character budget it was given', async () => {
+    const config = await configSentFor('gemini-3.5-flash');
+    assert.equal(config.maxOutputTokens, Math.ceil(request.maxChars / 2));
+  });
+});

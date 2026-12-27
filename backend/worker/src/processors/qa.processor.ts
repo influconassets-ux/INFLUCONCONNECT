@@ -2,6 +2,7 @@ import { createDatabase, schema, sql, withTenant } from '@influcon/db';
 import {
   ExtractiveChatProvider,
   chatProviderFor,
+  defaultModel,
   ModelPool,
   type ChatProvider,
 } from '@influcon/providers';
@@ -46,8 +47,6 @@ export interface QaDeps {
   readonly googleAiApiKey?: string | undefined;
   readonly timeoutMs?: number;
 }
-
-const DEFAULT_PRIMARY_MODEL = 'claude-sonnet-5-6';
 
 export function createQaProcessor(deps: QaDeps) {
   const db = createDatabase(deps.pool);
@@ -165,7 +164,7 @@ function buildPool(
   };
 
   const providers: ChatProvider[] = [
-    chatProviderFor(agent.primaryModel ?? DEFAULT_PRIMARY_MODEL, keys),
+    chatProviderFor(agent.primaryModel ?? defaultModel(keys), keys),
   ];
 
   if (agent.backupModel) {

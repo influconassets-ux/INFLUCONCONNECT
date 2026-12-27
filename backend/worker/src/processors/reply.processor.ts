@@ -10,6 +10,7 @@ import {
 import {
   ExtractiveChatProvider,
   chatProviderFor,
+  defaultModel,
   ModelPool,
   type ChatProvider,
   type CompletionRequest,
@@ -99,9 +100,6 @@ interface Prepared {
   readonly agent: AgentRow;
   readonly history: { who: 'customer' | 'business'; text: string }[];
 }
-
-/** Used when an agent names no model of its own. */
-const DEFAULT_PRIMARY_MODEL = 'claude-sonnet-5-6';
 
 export interface Answer {
   readonly text: string | null;
@@ -324,7 +322,7 @@ function buildPool(agent: AgentRow, deps: ReplyDeps): ModelPool {
   };
 
   const providers: ChatProvider[] = [
-    chatProviderFor(agent.primaryModel ?? DEFAULT_PRIMARY_MODEL, keys),
+    chatProviderFor(agent.primaryModel ?? defaultModel(keys), keys),
   ];
 
   if (agent.backupModel) {

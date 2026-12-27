@@ -34,6 +34,27 @@ export function isGeminiModel(model: string): boolean {
   return model.toLowerCase().startsWith('gemini');
 }
 
+/**
+ * Whether this model reasons before answering, and so needs telling not to.
+ *
+ * Gemini 2.5 and 3.x spend thinking tokens out of `maxOutputTokens`, the
+ * same budget the reply comes from. Measured against gemini-3.5-flash with
+ * a 450-token budget: 433 tokens of thinking, 12 of answer, finishReason
+ * MAX_TOKENS. What reached the customer was "A haircut and styling for
+ * women is Rs 800. Please" — cut mid-sentence, and worse than no reply,
+ * because it looks like the business is broken rather than busy.
+ *
+ * Answering from passages we retrieved is not a reasoning task. The
+ * passages are already in the prompt; there is nothing to work out. So the
+ * budget goes to the answer.
+ *
+ * Gated rather than always sent, because models before 2.5 reject the
+ * field outright and a 400 here fails the whole reply over to the backup.
+ */
+function thinks(model: string): boolean {
+  return /^gemini-(2\.5|3)/i.test(model.trim());
+}
+
 const responseSchema = z.object({
   modelVersion: z.string().max(200).optional(),
   // Absent entirely when the request tripped a safety filter, which is a
@@ -101,6 +122,7 @@ export class GeminiChatProvider implements ChatProvider {
           // decision layer trim. Cutting a reply mid-sentence is worse
           // than paying for a few tokens we discard.
           maxOutputTokens: Math.ceil(request.maxChars / 2),
+          ...(thinks(this.options.model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       }),
       signal: AbortSignal.any([signal, timeout]),

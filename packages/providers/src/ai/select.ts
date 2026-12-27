@@ -23,6 +23,29 @@ export interface ProviderKeys {
   readonly timeoutMs: number;
 }
 
+/**
+ * Which model to use when the agent row names none.
+ *
+ * A fixed constant is the wrong answer, because the default has to be a
+ * model this deployment can actually reach. Holding only a Google key, a
+ * constant of `claude-sonnet-5-6` means every newly provisioned workspace
+ * names a vendor we have no key for, the pool skips it, and the extractive
+ * provider answers instead — every question gets a quotation of the source
+ * text, the assistant looks broken, and nothing in the console says why.
+ * That is the shape of the bug this function exists to prevent, and it
+ * stays invisible until somebody reads the replies.
+ *
+ * Anthropic wins when both keys are present: a deployment holding both
+ * configured both deliberately, and that is the stronger model here.
+ */
+export function defaultModel(keys: ProviderKeys): string {
+  if (keys.anthropicApiKey) return 'claude-sonnet-5-6';
+  if (keys.googleAiApiKey) return 'gemini-3.5-flash';
+  // Neither key. The pool will skip both and answer extractively, which is
+  // the right outcome; naming a model here only decides the log line.
+  return 'claude-sonnet-5-6';
+}
+
 export function chatProviderFor(model: string, keys: ProviderKeys): ChatProvider {
   if (isGeminiModel(model)) {
     return new GeminiChatProvider({
