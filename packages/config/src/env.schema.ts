@@ -16,10 +16,26 @@ import { z } from 'zod';
 
 const BASE64_32_BYTES = /^[A-Za-z0-9+/]{42,}={0,2}$/;
 
-/** A 32-byte key, supplied base64-encoded. Rejects the template placeholders. */
+/**
+ * A 32-byte key, supplied base64-encoded. Rejects the template placeholders.
+ *
+ * `.trim()` first, and it earns its place: these values are pasted into a
+ * hosting dashboard by hand, and a paste picks up a trailing newline about as
+ * often as it does not. Whitespace around base64 is never meaningful, so
+ * accepting it loses nothing — while rejecting it cost a real deploy, with an
+ * error that pointed at the key rather than at the space after it.
+ *
+ * What made that failure slow to read was the company it kept: the URL
+ * settings alongside these were pasted with the same trailing space and
+ * passed, because the WHATWG URL parser trims. So the report named the three
+ * strictest variables and said nothing about the dozen that shared the
+ * defect, which reads as "those three values are wrong" rather than "your
+ * paste has whitespace in it".
+ */
 const secretKey = (label: string) =>
   z
     .string()
+    .trim()
     .min(1, `${label} is required`)
     .refine((value) => !value.startsWith('REPLACE_ME'), {
       message: `${label} still holds the .env.example placeholder — generate a real key`,
@@ -127,6 +143,9 @@ export const envSchema = z
     // --- Cryptography -------------------------------------------------------
     ENCRYPTION_KEY_ACTIVE_ID: z
       .string()
+      // Trimmed for the same reason as secretKey above: hand-pasted, and a
+      // stray newline says nothing about which key is active.
+      .trim()
       .regex(/^[a-z0-9_]{1,16}$/, 'ENCRYPTION_KEY_ACTIVE_ID must be lowercase alphanumeric'),
     ENCRYPTION_KEY_K1: secretKey('ENCRYPTION_KEY_K1'),
     HASH_PEPPER: secretKey('HASH_PEPPER'),

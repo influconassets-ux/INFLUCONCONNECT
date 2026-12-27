@@ -165,3 +165,47 @@ describe('production requirements', () => {
     assert.equal(result.success, true);
   });
 });
+
+describe('whitespace around hand-pasted secrets', () => {
+  // These exist because of a real deploy. Three variables were pasted into a
+  // hosting dashboard with a trailing newline and the service refused to
+  // start, reporting that the keys were malformed — which read as "your keys
+  // are wrong" rather than "your paste has a newline in it". The URL settings
+  // beside them carried the same newline and passed silently, because the
+  // WHATWG URL parser trims, so nothing in the report hinted at the real
+  // cause.
+
+  it('accepts a key with a trailing newline, as a paste usually has', () => {
+    assert.deepEqual(failures({ ENCRYPTION_KEY_K1: `${PRODUCTION.ENCRYPTION_KEY_K1}\n` }), []);
+  });
+
+  it('accepts surrounding spaces on a key', () => {
+    assert.deepEqual(failures({ HASH_PEPPER: `  ${PRODUCTION.HASH_PEPPER}  ` }), []);
+  });
+
+  it('accepts a padded active key id', () => {
+    assert.deepEqual(failures({ ENCRYPTION_KEY_ACTIVE_ID: ' k1\n' }), []);
+  });
+
+  it('still refuses a key that is genuinely too short', () => {
+    // Deduplicated: a short key trips both the shape check and the decoded
+    // length check, so the same variable is named twice. That is the right
+    // behaviour — both statements are true and an operator benefits from
+    // reading them — it is only this assertion that cares about the field.
+    const named = new Set(failures({ ENCRYPTION_KEY_K1: 'dG9vIHNob3J0' }));
+    assert.deepEqual([...named], ['ENCRYPTION_KEY_K1']);
+  });
+
+  it('still refuses whitespace inside a key, which is corruption not formatting', () => {
+    const split = `${PRODUCTION.ENCRYPTION_KEY_K1.slice(0, 20)} ${PRODUCTION.ENCRYPTION_KEY_K1.slice(20)}`;
+    assert.deepEqual(failures({ ENCRYPTION_KEY_K1: split }), ['ENCRYPTION_KEY_K1']);
+  });
+
+  it('still refuses a quoted key, because the quotes are part of the value', () => {
+    assert.deepEqual(failures({ HASH_PEPPER: `"${PRODUCTION.HASH_PEPPER}"` }), ['HASH_PEPPER']);
+  });
+
+  it('still refuses an uppercase active key id', () => {
+    assert.deepEqual(failures({ ENCRYPTION_KEY_ACTIVE_ID: 'K1' }), ['ENCRYPTION_KEY_ACTIVE_ID']);
+  });
+});
