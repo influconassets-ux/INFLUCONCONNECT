@@ -192,7 +192,33 @@ export const envSchema = z
 
     // --- Telegram -----------------------------------------------------------
     TELEGRAM_BOT_TOKEN: optional(z.string().min(16)),
-    TELEGRAM_WEBHOOK_SECRET: optional(z.string().min(32)),
+    /**
+     * The shared secret Telegram echoes back on every webhook call.
+     *
+     * The character set is Telegram's, not ours: setWebhook accepts only
+     * `A-Z a-z 0-9 _ -` in `secret_token`, so the obvious way to make a
+     * secret — 32 random bytes as base64 — produces a value Telegram
+     * rejects outright with "secret token contains illegal characters".
+     *
+     * Checked here rather than left to Telegram, because without this the
+     * value is accepted at boot, the API starts healthy, and the failure
+     * surfaces much later as a channel that will not connect, with the
+     * real cause named in a provider's error string and nowhere else.
+     *
+     * `base64url` is the easy correct answer:
+     *   node -e "console.log(require('node:crypto').randomBytes(24).toString('base64url'))"
+     */
+    TELEGRAM_WEBHOOK_SECRET: optional(
+      z
+        .string()
+        .trim()
+        .min(32)
+        .max(256)
+        .regex(
+          /^[A-Za-z0-9_-]+$/,
+          'TELEGRAM_WEBHOOK_SECRET may use only letters, digits, underscore and hyphen — Telegram rejects anything else. Generate one with base64url, not base64.',
+        ),
+    ),
 
     // --- Razorpay -----------------------------------------------------------
     /** Whether the product takes money yet. Same reasoning as WHATSAPP_ENABLED. */

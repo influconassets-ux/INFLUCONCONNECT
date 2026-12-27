@@ -209,3 +209,46 @@ describe('whitespace around hand-pasted secrets', () => {
     assert.deepEqual(failures({ ENCRYPTION_KEY_ACTIVE_ID: 'K1' }), ['ENCRYPTION_KEY_ACTIVE_ID']);
   });
 });
+
+/**
+ * Telegram's setWebhook accepts only `A-Z a-z 0-9 _ -` in secret_token.
+ * A base64 secret passes every check we used to make, boots healthy, and
+ * then fails at connect time with "Bad Request: secret token contains
+ * illegal characters" — a message that names neither the variable nor the
+ * host it came from.
+ */
+describe('TELEGRAM_WEBHOOK_SECRET uses Telegram alphabet', () => {
+  const ok = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+
+  it('accepts a base64url secret', () => {
+    assert.deepEqual([...failures({ TELEGRAM_WEBHOOK_SECRET: ok })], []);
+  });
+
+  it('accepts underscore and hyphen, which base64url produces', () => {
+    assert.deepEqual([...failures({ TELEGRAM_WEBHOOK_SECRET: 'a_b-c_d-' + 'x'.repeat(24) })], []);
+  });
+
+  for (const [name, bad] of [
+    ['plus', 'a+b' + 'x'.repeat(30)],
+    ['slash', 'a/b' + 'x'.repeat(30)],
+    ['base64 padding', 'x'.repeat(30) + '=='],
+  ] as const) {
+    it(`rejects ${name}, which Telegram refuses`, () => {
+      assert.deepEqual(
+        [...failures({ TELEGRAM_WEBHOOK_SECRET: bad })],
+        ['TELEGRAM_WEBHOOK_SECRET'],
+      );
+    });
+  }
+
+  it('still rejects a secret that is too short', () => {
+    assert.deepEqual(
+      [...failures({ TELEGRAM_WEBHOOK_SECRET: 'short' })],
+      ['TELEGRAM_WEBHOOK_SECRET'],
+    );
+  });
+
+  it('trims a hand-pasted secret rather than failing on the newline', () => {
+    assert.deepEqual([...failures({ TELEGRAM_WEBHOOK_SECRET: `  ${ok}\n` })], []);
+  });
+});
