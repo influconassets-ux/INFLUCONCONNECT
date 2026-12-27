@@ -65,19 +65,28 @@ services:
         value: info
 
       # Upstash meters commands, and an idle BullMQ worker is not idle in
-      # Redis: at the five-second default these six workers re-issue their
-      # blocking read around three million times a month. Raising the drain
-      # costs nothing, because a blocking read wakes the moment a job
-      # arrives; it only stops the loop spinning over an empty queue.
+      # Redis. 900, not the 120 first guessed here, because the guess was
+      # measured and found far short: an idle stack with these six queues ran
+      # 735 Redis commands a minute at the 5-second default, about 32M a month
+      # against Upstash's free 500K. Read from BullMQ's source rather than
+      # assumed (classes/worker.js, waitForJob): the worker
+      # blocks on BZPOPMIN against the queue's marker key, and adding a job
+      # ZADDs that marker, so a waiting worker wakes the instant work arrives
+      # however long this is. A delayed job caps the block itself. So the only
+      # thing a long drain delays is the worker noticing an empty queue is
+      # still empty, which nobody is waiting for.
       - key: QUEUE_DRAIN_DELAY_SECONDS
-        value: '120'
+        value: '900'
 
-      # Deliberately lower than the 300 used elsewhere. Render states it may
-      # restart a free instance at any time, so a job losing its process is
-      # ordinary here rather than rare, and a customer should not wait five
-      # minutes for the reply that restart interrupted.
+      # The stalled sweep is the other half of the idle bill, and unlike the
+      # drain it is not free to lengthen: this is how long a job whose process
+      # died sits before another worker picks it up. Render states it may
+      # restart a free instance at any time, so that is ordinary here, not
+      # rare. 300 is a free-tier accommodation and it has a real cost — a
+      # customer can wait five minutes for a reply a restart interrupted.
+      # Lower it the day this runs on an instance that stays up.
       - key: QUEUE_STALLED_INTERVAL_SECONDS
-        value: '60'
+        value: '300'
 
       # Everything below is set in the Render dashboard, never in this file.
       # sync: false means "ask me, and keep it out of git".

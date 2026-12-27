@@ -143,13 +143,105 @@ That is the free tier working as sold, not a fault.
 
 ## 2. Redis on Upstash
 
-Create a database in the region nearest Mumbai. Take the `rediss://` URL — the
-TLS one. `REDIS_TLS=true` is already set in `render.yaml`.
+Redis here is not a cache. It is the queue: every inbound customer message is
+persisted and then handed to BullMQ, and the reply is produced by a worker
+reading that queue. It also carries the inbox's live updates over pub/sub. If
+Redis is wiped, nothing is lost — messages still sit in Postgres marked
+`pending` and the scheduled sweep picks them up — but nothing moves until it
+comes back.
 
-The worker's `QUEUE_DRAIN_DELAY_SECONDS=120` and
-`QUEUE_STALLED_INTERVAL_SECONDS=300` exist because of this provider: Upstash
-meters commands, and BullMQ at its defaults spends the entire monthly free
-allowance on idle polling. See the comments in `render.yaml`.
+### Create the database
+
+1. Sign in at <https://console.upstash.com>.
+2. **Create Database**. Name it `influcon-connect`.
+3. **Primary region: Singapore (`ap-southeast-1`).** The same region as the
+   Neon project and the Render service, so the queue round-trip stays inside
+   one AWS region. Do not add a read region: a replica serves stale reads,
+   and a queue read that is stale hands the same job out twice.
+4. Leave **Eviction unchecked.** This is the one setting that can quietly
+   break the product. Upstash's only eviction policy is `optimistic-volatile`,
+   which drops keys at random, preferring ones that have a TTL — and BullMQ's
+   job hashes are keys with a TTL. Eviction would therefore delete queued
+   customer messages, at random, with no error raised anywhere. With eviction
+   off, Upstash refuses writes once full instead, which surfaces as an
+   enqueue failure the API already logs and retries.
+5. Create it.
+
+### Take the URL
+
+On the database page, the **Redis** tab — not **REST** — gives a connection
+string beginning `rediss://`. That is the one. BullMQ speaks the Redis wire
+protocol, not HTTP, and the REST endpoint cannot do the blocking reads or the
+pub/sub this depends on.
+
+| Upstash gives you | Goes into Render as |
+| --- | --- |
+| `rediss://default:<password>@<host>.upstash.io:6379` | `REDIS_URL` |
+
+`REDIS_TLS=true` is already set in `render.yaml`. The `rediss://` scheme and
+that flag have to agree, and both say TLS.
+
+### Check it before Render needs it
+
+`ioredis` is already a dependency, so this runs from the repo root with
+`REDIS_URL` exported:
+
+```js
+// probe.cjs
+const Redis = require('ioredis');
+const c = new Redis(process.env.REDIS_URL, { tls: {}, maxRetriesPerRequest: null });
+
+(async () => {
+  console.log('ping:', await c.ping());
+  console.log('eval:', await c.eval("return redis.call('set', KEYS[1], ARGV[1])", 1, 'influcon:probe', 'ok'));
+  console.log('read back:', await c.get('influcon:probe'));
+  await c.del('influcon:probe');
+  await c.quit();
+})();
+```
+
+`PING` and the Lua `EVAL` are the two that matter. BullMQ does all of its
+state transitions in Lua, so a Redis that answers `PING` but refuses `EVAL`
+would pass the health check and then fail on the first customer message.
+
+### The free tier will not hold a month of this
+
+Better to know before it bites. An Upstash free database allows **500K
+commands a month** and returns `ERR max requests limit exceeded` past it — it
+does not slow down, it stops.
+
+Measured rather than estimated: this stack idle, with no customers at all,
+ran **735 Redis commands a minute** at BullMQ's defaults. That is roughly 32M
+a month, 65× the allowance. Six queues each re-issuing a blocking read every
+five seconds, plus a stalled-job sweep every thirty.
+
+So `render.yaml` sets `QUEUE_DRAIN_DELAY_SECONDS=900` and
+`QUEUE_STALLED_INTERVAL_SECONDS=300`, which puts idle at roughly 300–400K a
+month. Under the cap, but most of it — leaving perhaps 100K for real traffic.
+Enough for a demo and for weeks of testing. Not enough to leave running and
+forget about.
+
+The levers, in the order to reach for them:
+
+- **Let the instance sleep.** Render's free web service stops after 15 minutes
+  without traffic, and a stopped instance spends nothing in Redis. A
+  round-the-clock keep-alive pinger is what turns this from free into
+  expensive. Ping only during the hours a demo needs it.
+- **Raise `QUEUE_STALLED_INTERVAL_SECONDS` to 600.** Not free: that value is
+  how long a job whose process died waits before another worker takes it over.
+- **Pay.** The cheapest **Fixed 250MB** plan is **$10/month** and does not
+  meter commands at all. Upstash's own BullMQ page recommends exactly this.
+  Note that adding a card moves *every* free resource on the account to
+  pay-as-you-go, and that cannot be undone for one database at a time.
+
+Raising `QUEUE_DRAIN_DELAY_SECONDS` further is nearly free, and the reason is
+worth recording because it reads like a latency trade and is not one. A
+worker blocks on `BZPOPMIN` against the queue's marker key, and enqueuing a
+job `ZADD`s that marker. The waiting worker therefore wakes the instant work
+arrives, whatever the timeout is, and a delayed job shortens the block to its
+own due time. The drain delay only governs how often an idle worker
+re-confirms that an empty queue is still empty. (`bullmq`,
+`dist/cjs/classes/worker.js`, `waitForJob` and `getBlockTimeout`.)
 
 ## 3. Secrets
 
