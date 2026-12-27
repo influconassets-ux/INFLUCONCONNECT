@@ -413,6 +413,21 @@ build minutes go: a push to anything under the repository root triggers a
 build of **both** sites, whatever changed. Netlify's ignore-builds command
 fixes that when it starts to matter.
 
+### Why the build command ends in three dots
+
+`pnpm --filter @influcon/dashboard... build` — the `...` is load-bearing.
+
+`@influcon/shared` publishes compiled output from `dist/`, including the
+`./lead` subpath both front ends import. `dist/` is gitignored, so a fresh
+checkout has none, and building only the app fails with `Can't resolve
+'@influcon/shared/lead'`. The suffix tells pnpm to build the app *and
+everything it depends on*, in dependency order.
+
+This is the class of bug that cannot be caught on a laptop, because a laptop
+has `dist/` lying around from an earlier build and resolves it happily. To
+see it, delete `packages/*/dist` first. The API image never hit it only
+because its Dockerfile already builds the packages in a separate step.
+
 Environment variables on each site:
 
 ```

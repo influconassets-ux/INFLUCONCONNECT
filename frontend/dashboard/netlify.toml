@@ -28,7 +28,15 @@
 
 [build]
   # Runs from the repository root, which is what makes the filter work.
-  command = "pnpm --filter @influcon/dashboard build"
+  #
+  # The trailing "..." is load-bearing, not a typo. It tells pnpm to build
+  # this app AND everything it depends on, in dependency order. Without it
+  # the build fails on a fresh clone with "Can't resolve
+  # @influcon/shared/lead" — that package publishes compiled output from
+  # dist/, dist/ is gitignored, and a CI checkout therefore has none. It
+  # works on a laptop only because dist/ is already lying there from an
+  # earlier build.
+  command = "pnpm --filter @influcon/dashboard... build"
 
 [build.environment]
   # Matches .nvmrc at the root. Kept here as well because the root file sits
