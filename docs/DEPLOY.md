@@ -66,25 +66,80 @@ Two variables follow from this, and they are not the same thing:
 
 ## 1. Postgres on Neon
 
-Create a project in region `ap-south-1` (Mumbai), then in the SQL editor:
+Order matters here, and the reason is a chicken-and-egg: the migrations create
+the application role, but create it with no password, and the API will not
+start without one. So the migrations are run by hand once, before the first
+deploy.
+
+**a. Create the project.** Region **AWS Asia Pacific 1 (Mumbai)** —
+`ap-south-1`. Neon gives you an owner role, usually `neondb_owner`, and that
+is the privileged one. It is not a real superuser; no managed Postgres gives
+you one of those.
+
+**b. Install the extensions**, in Neon's SQL Editor, as that owner role. The
+migration asks for them too, but asking is not enough: `pgvector` is not a
+trusted extension, so only the privileged role can install it.
 
 ```sql
--- The application connects as a role that cannot bypass RLS. This is the
--- whole basis of tenant isolation: NOBYPASSRLS is not a precaution here,
--- it is the mechanism.
-CREATE ROLE influcon_app LOGIN PASSWORD 'generate-a-long-one' NOBYPASSRLS;
-CREATE ROLE influcon_migrator LOGIN PASSWORD 'a-different-long-one';
-GRANT ALL ON SCHEMA public TO influcon_migrator;
-GRANT USAGE ON SCHEMA public TO influcon_app;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE EXTENSION IF NOT EXISTS citext;
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 
-Extensions are created by migration `0001_foundation.sql`; Neon permits all
-four. Use the **pooled** connection string for `DATABASE_URL` and the direct
-one for `DATABASE_MIGRATION_URL`, and append `?sslmode=require` to both.
+**c. Run the migrations once, from a machine with this repository**, using the
+**direct** connection string — not the pooled one. The runner takes a
+session-level advisory lock so that only one process migrates at a time, and
+a session-level lock does not survive a transaction pooler.
+
+```bash
+DATABASE_MIGRATION_URL='postgresql://neondb_owner:...@ep-xxx.ap-south-1.aws.neon.tech/neondb?sslmode=require' \
+  pnpm --filter @influcon/db migrate
+```
+
+This creates `influcon_app` and `influcon_migrator`, every table, and the
+row-level security policies.
+
+**d. Give the application role a login**, back in the SQL Editor. The
+migration deliberately creates it `NOLOGIN`: a role that can sign in is a
+credential, and a credential belongs to whoever is deploying, not to a file
+in git.
+
+```sql
+ALTER ROLE influcon_app LOGIN PASSWORD 'a-long-random-password';
+GRANT CONNECT ON DATABASE neondb TO influcon_app;
+```
+
+**e. Check the thing that actually matters.**
+
+```sql
+SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'influcon_app';
+```
+
+Both flags must be `false`. If either is `true`, every tenancy policy in this
+database is decorative and one salon could read another's conversations. The
+API and worker check this at startup and refuse to run, so a mistake here
+shows up as a service that will not boot rather than as a leak — but check it
+anyway.
+
+**Do not create `influcon_app` through the Neon console UI.** Roles created
+that way are granted `neon_superuser`, which carries `BYPASSRLS`. Create it
+by running the migration, as above.
+
+**f. The two URLs for Render:**
+
+| Variable                 | Which Neon string | Why                                        |
+| ------------------------ | ----------------- | ------------------------------------------ |
+| `DATABASE_URL`           | **Pooled**, as `influcon_app` | Many short-lived connections   |
+| `DATABASE_MIGRATION_URL` | **Direct**, as `neondb_owner`  | Session-level advisory lock    |
+
+Append `?sslmode=require` to both.
 
 Neon's free tier sleeps after five minutes idle and takes about a second to
-wake. The first Telegram message after a quiet spell will be slower than the
-rest. That is the free tier working as sold, not a fault.
+wake. The first Telegram message after a quiet spell is slower than the rest.
+That is the free tier working as sold, not a fault.
+
 
 ## 2. Redis on Upstash
 
