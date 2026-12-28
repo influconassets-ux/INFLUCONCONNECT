@@ -208,6 +208,17 @@ export interface Passage {
   locator: string | null;
 }
 
+/** One page found on a business's own website, not yet read. */
+export interface SitePage {
+  url: string;
+  title: string;
+}
+
+export interface SiteDiscovery {
+  origin: string;
+  pages: SitePage[];
+}
+
 export interface AgentSettingsView {
   id: string;
   name: string;

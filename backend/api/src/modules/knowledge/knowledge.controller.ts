@@ -36,6 +36,8 @@ const urlSchema = z.object({
   title: z.string().trim().max(300).optional(),
 });
 
+const siteSchema = z.object({ url: z.string().trim().min(4).max(2_000) });
+
 const rejectSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 
 const settingsSchema = z.object({
@@ -99,15 +101,29 @@ export class KnowledgeController {
    * Read a page from the business's own website.
    *
    * Owners only. The fetch happens from inside our network against an
-   * address somebody typed, and the private-address protection is not
-   * written yet — see the note on `addUrl`. Until it is, the smallest set
-   * of people who can ask for it is the right one.
+   * address somebody typed. `fetch-guard.ts` refuses private and
+   * link-local addresses and checks every redirect hop, but the smallest
+   * set of people who can aim it anywhere is still the right one.
    */
   @Post('knowledge/url')
   @RequirePermissions('agent:configure')
   async addUrl(@Body() body: unknown): Promise<{ id: string; chunks: number }> {
     const input = parse(urlSchema, body);
     return this.knowledge.addUrl(tenant(), input);
+  }
+
+  /**
+   * Which pages of a business's website are worth reading.
+   *
+   * Owners only, like addUrl and for the same reason: it makes a request
+   * from inside our network to an address somebody typed.
+   */
+  @Post('knowledge/site')
+  @RequirePermissions('agent:configure')
+  async discoverSite(
+    @Body() body: unknown,
+  ): Promise<{ origin: string; pages: { url: string; title: string }[] }> {
+    return this.knowledge.discoverSite(parse(siteSchema, body));
   }
 
   @Post('knowledge/sources/:id/approve')

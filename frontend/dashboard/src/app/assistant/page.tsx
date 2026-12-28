@@ -12,11 +12,12 @@ import {
   type Passage,
   type QaItem,
   type QaRun,
+  type SiteDiscovery,
   type UnansweredQuestion,
 } from '@influcon/web/api';
 import { AgentRules } from '../../components/AgentRules';
 import { AgentTest } from '../../components/AgentTest';
-import { Knowledge } from '../../components/Knowledge';
+import { Knowledge, type ReadResult } from '../../components/Knowledge';
 import { Unanswered } from '../../components/Unanswered';
 
 /**
@@ -152,6 +153,59 @@ export default function AssistantPage() {
     [handle],
   );
 
+  /**
+   * Ask the API which pages a website has. Errors are thrown on, not
+   * swallowed into the page banner: the website panel shows the reason
+   * next to the address that caused it, which is where it belongs.
+   */
+  const discoverSite = useCallback(async (url: string): Promise<SiteDiscovery> => {
+    return api<SiteDiscovery>('/knowledge/site', { method: 'POST', body: { url } });
+  }, []);
+
+  /**
+   * Read the pages the owner picked, one at a time.
+   *
+   * Sequential on purpose. Each page is somebody else's server being
+   * fetched on our behalf, and twenty at once from one address is a thing
+   * that gets an IP blocked. A page that fails does not stop the rest —
+   * one dead link should not cost the owner the other nineteen pages.
+   */
+  const readPages = useCallback(
+    async (
+      urls: readonly string[],
+      report: (done: number, url: string) => void,
+    ): Promise<ReadResult> => {
+      setBusy(true);
+      const failed: { url: string; reason: string }[] = [];
+      let added = 0;
+
+      try {
+        for (const [index, url] of urls.entries()) {
+          report(index, url);
+          try {
+            await api('/knowledge/url', { method: 'POST', body: { url } });
+            added += 1;
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 401) throw error;
+            failed.push({
+              url,
+              reason: error instanceof ApiError ? error.message : 'could not be read',
+            });
+          }
+        }
+        report(urls.length, urls[urls.length - 1] ?? '');
+        await reload();
+        return { added, failed };
+      } catch (error) {
+        handle(error);
+        return { added, failed };
+      } finally {
+        setBusy(false);
+      }
+    },
+    [reload, handle],
+  );
+
   async function signOut() {
     try {
       await api('/auth/sign-out', { method: 'POST' });
@@ -232,6 +286,8 @@ export default function AssistantPage() {
                 onAddUrl={(url) =>
                   act(() => api('/knowledge/url', { method: 'POST', body: { url } }))
                 }
+                onDiscover={discoverSite}
+                onReadPages={readPages}
                 onApprove={(id) =>
                   act(() => api(`/knowledge/sources/${id}/approve`, { method: 'POST' }))
                 }

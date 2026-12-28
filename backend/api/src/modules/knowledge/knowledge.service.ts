@@ -12,6 +12,7 @@ import {
 import { and, desc, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../audit/audit.service';
+import { fetchPublic, UnsafeUrlError } from './fetch-guard';
 import { DatabaseService } from '../database/database.service';
 
 /**
@@ -32,6 +33,8 @@ import { DatabaseService } from '../database/database.service';
 
 /** A page larger than this is a download, not a page. */
 const MAX_PAGE_BYTES = 2_000_000;
+/** Nothing identifying the business, or the person who asked. */
+const USER_AGENT = 'InfluConConnect/1.0 (+content import)';
 const PAGE_TIMEOUT_MS = 10_000;
 
 /** Typed text, which an owner can paste as much of as they like. */
@@ -204,8 +207,8 @@ export class KnowledgeService {
     input: { url: string; title?: string },
   ): Promise<{ id: string; chunks: number }> {
     const target = this.parseUrl(input.url);
-    const page = await this.fetchPage(target);
-    const text = htmlToText(page);
+    const { html, landed } = await this.fetchPage(target);
+    const text = htmlToText(html);
 
     const chunks = chunkText(text);
     if (chunks.length === 0) {
@@ -214,11 +217,73 @@ export class KnowledgeService {
 
     return this.store(ctx, {
       kind: 'web_page',
-      title: input.title?.trim() || target.hostname + target.pathname,
-      sourceUrl: target.toString(),
+      title: input.title?.trim() || pageTitle(html) || landed.hostname + landed.pathname,
+      sourceUrl: landed.toString(),
       text,
       chunks,
     });
+  }
+
+  /**
+   * Look at a business's website and say which pages are worth reading.
+   *
+   * Pasting a page's text into a box is the wrong first step for somebody
+   * who already has a website. They know their address; they do not know
+   * which of their pages our retrieval wants, and asking them to find out
+   * by trial is asking them to do our job.
+   *
+   * This reads one page — the address they gave — and returns the links
+   * on it that belong to the same site. It does not crawl. One fetch
+   * answers in a second or two, which keeps it inside an ordinary HTTP
+   * request and inside the proxy's timeout, and more importantly it puts
+   * a list in front of the owner before anything is imported. They see
+   * what we are about to read and can take the careers page out of it.
+   * A background crawler would have read it already.
+   *
+   * Importing is the existing one-page-at-a-time call, driven from the
+   * browser, so a slow page delays one row rather than the whole job and
+   * the owner watches it fill.
+   */
+  async discoverSite(
+    input: { url: string },
+    limit = 40,
+  ): Promise<{ origin: string; pages: { url: string; title: string }[] }> {
+    const target = this.parseUrl(input.url);
+    const { html, landed } = await this.fetchPage(target);
+
+    const found = new Map<string, string>();
+
+    // The page itself is always first: it is the address they typed, and
+    // on a one-page site it is the whole site.
+    found.set(stripHash(landed).toString(), pageTitle(html) || landed.hostname);
+
+    for (const { href, text } of links(html)) {
+      if (found.size >= limit) break;
+
+      let candidate: URL;
+      try {
+        candidate = new URL(href, landed);
+      } catch {
+        continue;
+      }
+
+      // Same site only. Another host is somebody else's content, and
+      // approving it on this business's behalf would put words in their
+      // mouth that they do not control.
+      if (candidate.hostname !== landed.hostname) continue;
+      if (candidate.protocol !== 'https:' && candidate.protocol !== 'http:') continue;
+      if (isNotAPage(candidate.pathname)) continue;
+
+      const key = stripHash(candidate).toString();
+      if (found.has(key)) continue;
+
+      found.set(key, text.trim().slice(0, 120) || candidate.pathname);
+    }
+
+    return {
+      origin: landed.origin,
+      pages: [...found].map(([url, title]) => ({ url, title })),
+    };
   }
 
   /**
@@ -467,9 +532,23 @@ export class KnowledgeService {
   }
 
   private parseUrl(raw: string): URL {
+    const typed = raw.trim();
+
+    /*
+     * Nobody types the scheme.
+     *
+     * A salon owner writes "sharmaji.com", and new URL() rejects it as
+     * unparseable — "that is not a web address we can read" about an
+     * address that plainly is one. https is assumed, not http: guessing
+     * downwards would silently send the request in clear text, and a
+     * site that is really http will redirect us there itself, through
+     * the checked hops in fetchPublic.
+     */
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+
     let url: URL;
     try {
-      url = new URL(raw.trim());
+      url = new URL(withScheme);
     } catch {
       throw validationFailed('That is not a web address we can read.');
     }
@@ -485,29 +564,32 @@ export class KnowledgeService {
     return url;
   }
 
-  private async fetchPage(url: URL): Promise<string> {
-    const response = await fetch(url, {
-      redirect: 'follow',
-      signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
-      headers: {
-        // A generic client name. Nothing identifying the business whose
-        // page this is, and nothing identifying the person who asked.
-        'user-agent': 'InfluConConnect/1.0 (+content import)',
+  /**
+   * Read one page, refusing to read our own network while doing it.
+   *
+   * Returns the text and the address it actually landed on, which is not
+   * always the one asked for and is the one worth recording.
+   */
+  private async fetchPage(url: URL): Promise<{ html: string; landed: URL }> {
+    let fetched;
+    try {
+      fetched = await fetchPublic(url, {
+        timeoutMs: PAGE_TIMEOUT_MS,
         accept: 'text/html,application/xhtml+xml',
-      },
-    }).catch(() => {
-      throw validationFailed('That page could not be reached.');
-    });
+        userAgent: USER_AGENT,
+      });
+    } catch (error) {
+      // The guard's wording is already written for a screen.
+      throw validationFailed(
+        error instanceof UnsafeUrlError ? error.message : 'That page could not be reached.',
+      );
+    }
+
+    const { response } = fetched;
+    const landed = fetched.url;
 
     if (!response.ok) {
       throw validationFailed(`That page answered with ${String(response.status)}.`);
-    }
-
-    const landed = new URL(response.url || url.toString());
-    if (landed.protocol !== 'https:' && landed.protocol !== 'http:') {
-      // A redirect into another scheme. file: and data: are the interesting
-      // ones, and neither is a web page.
-      throw validationFailed('That page redirected somewhere we will not follow.');
     }
 
     const type = response.headers.get('content-type') ?? '';
@@ -541,7 +623,7 @@ export class KnowledgeService {
       parts.push(chunk.value);
     }
 
-    return Buffer.concat(parts).toString('utf8');
+    return { html: Buffer.concat(parts).toString('utf8'), landed };
   }
 
   private async mustExist(sourceId: string): Promise<void> {
@@ -555,4 +637,65 @@ export class KnowledgeService {
 
     if (found.length === 0) throw notFound('Content');
   }
+}
+
+/**
+ * The links on a page, with the words that were clickable.
+ *
+ * A regexp rather than a parser. The job is narrow — find hrefs so an
+ * owner can tick the pages they want — and the cost of missing one is a
+ * page they add by hand. Pulling in a DOM parser to read untrusted HTML
+ * on our own servers would be a much bigger thing to be sure about than
+ * this is.
+ */
+function links(html: string): { href: string; text: string }[] {
+  const out: { href: string; text: string }[] = [];
+  const pattern = /<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+
+  for (const match of html.matchAll(pattern)) {
+    const href = match[1]?.trim();
+    if (!href) continue;
+    if (/^(#|mailto:|tel:|javascript:|data:)/i.test(href)) continue;
+
+    out.push({
+      href,
+      text: (match[2] ?? '')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    });
+  }
+
+  return out;
+}
+
+/** The <title>, which is a better name for a page than its path. */
+function pageTitle(html: string): string {
+  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+  return (match?.[1] ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+/**
+ * Addresses that are files or machinery rather than pages people read.
+ *
+ * Offering a PDF price list and then failing to read it is worse than
+ * not offering it: the owner ticks it, waits, and is told it is a file.
+ */
+function isNotAPage(pathname: string): boolean {
+  if (
+    /\.(pdf|jpe?g|png|gif|webp|svg|ico|css|js|mjs|json|xml|zip|docx?|xlsx?|mp4|mp3)$/i.test(
+      pathname,
+    )
+  ) {
+    return true;
+  }
+  // WordPress plumbing, and the login and cart pages of every shop.
+  return /\/(wp-admin|wp-login|wp-json|cart|checkout|my-account|feed)(\/|$)/i.test(pathname);
+}
+
+/** Two addresses differing only by #fragment are the same page. */
+function stripHash(url: URL): URL {
+  const copy = new URL(url.toString());
+  copy.hash = '';
+  return copy;
 }
