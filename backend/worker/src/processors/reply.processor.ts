@@ -144,18 +144,29 @@ export async function answerQuestion(
       model: 'greeting',
       language,
       hits: [],
-      decision:
-        agent.mode === 'auto_send'
-          ? {
-              action: 'send',
-              handoverReason: null,
-              because: 'a greeting, answered with a greeting',
-            }
-          : {
-              action: 'draft',
-              handoverReason: null,
-              because: 'the assistant is set to draft every reply',
-            },
+      /*
+       * Sent, whatever the mode says, and this is the one exception.
+       *
+       * draft_only exists so a person checks what the assistant claims
+       * before a customer reads it. This claims nothing. It is a constant
+       * in our own source — no model wrote it, no retrieval grounds it,
+       * and it states no price, no hours and no promise. There is nothing
+       * for a reviewer to check, and the same is true of the fifty-
+       * question gate, which proves the assistant answers correctly: a
+       * fixed string cannot answer incorrectly.
+       *
+       * What drafting it cost was the whole first impression. The
+       * customer opens the bot, says hello, and gets silence until
+       * somebody opens the dashboard and approves the word "Hello" —
+       * on Telegram, where the business looks closed. Then the inbox
+       * fills with greetings waiting for approval, and the approvals
+       * that matter get lost among them.
+       */
+      decision: {
+        action: 'send',
+        handoverReason: null,
+        because: 'a greeting, answered with a greeting that states nothing',
+      },
     };
   }
 

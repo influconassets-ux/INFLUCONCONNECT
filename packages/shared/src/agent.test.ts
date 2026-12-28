@@ -262,6 +262,32 @@ describe('isGreetingOnly and greetingReply', () => {
     assert.equal(isGreetingOnly('!!!'), false);
   });
 
+  /**
+   * Telegram sends /start when somebody taps Start, before they have
+   * typed anything. Treated as a question it retrieves nothing, becomes a
+   * no_source handover, and switches the assistant off for the rest of
+   * the conversation — so every Telegram customer disabled the assistant
+   * on arrival, over a message they did not write.
+   */
+  it('treats the Telegram opening command as an opening', () => {
+    assert.equal(isGreetingOnly('/start'), true);
+    assert.equal(isGreetingOnly('/START'), true);
+    assert.equal(isGreetingOnly(' /start '), true);
+  });
+
+  it('does not treat other slash commands as a greeting', () => {
+    // These are not openings, and guessing at them is how a customer gets
+    // a cheerful hello instead of the thing they asked for.
+    for (const text of ['/help', '/prices', '/stop']) {
+      assert.equal(isGreetingOnly(text), false, text);
+    }
+  });
+
+  it('still reads a sentence containing the word start as a question', () => {
+    assert.equal(isGreetingOnly('what time do you start'), false);
+    assert.equal(isGreetingOnly('when does the offer start'), false);
+  });
+
   it('greets with the business name and states nothing else', () => {
     const reply = greetingReply('en', 'Anora Salon');
     assert.match(reply, /Anora Salon/);

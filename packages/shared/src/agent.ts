@@ -460,7 +460,25 @@ const GREETING_WORDS = new Set([
   'hanji',
 ]);
 
+/**
+ * What a messaging app sends on the customer's behalf when they arrive.
+ *
+ * Telegram sends /start the moment somebody taps Start on a bot, before
+ * they have typed anything. It is not a question and there is no approved
+ * content that answers it, so it used to reach retrieval, find nothing,
+ * and become a no_source handover — which switches the assistant off for
+ * the rest of the conversation.
+ *
+ * Every Telegram customer therefore disabled the assistant on arrival,
+ * and the first thing the business saw was a conversation already needing
+ * a person, for a message the customer did not write. It is an opening,
+ * so it is answered like one.
+ */
+const OPENING_COMMANDS: ReadonlySet<string> = new Set(['/start']);
+
 export function isGreetingOnly(text: string): boolean {
+  if (OPENING_COMMANDS.has(text.trim().toLowerCase())) return true;
+
   const words = text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
