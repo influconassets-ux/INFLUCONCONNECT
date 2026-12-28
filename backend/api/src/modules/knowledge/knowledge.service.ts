@@ -31,11 +31,19 @@ import { DatabaseService } from '../database/database.service';
  * inside our network. See `fetchPage`.
  */
 
-/** A page larger than this is a download, not a page. */
-const MAX_PAGE_BYTES = 2_000_000;
+/**
+ * A page larger than this is a download, not a page.
+ *
+ * Five megabytes, not the one or two a hand-written page needs. A real
+ * salon site built on a page builder measured 2.05 MB of markup for a
+ * home page with eleven links on it — the theme, not the content. Refusing
+ * that would refuse most of the businesses we are built for.
+ */
+const MAX_PAGE_BYTES = 5_000_000;
 /** Nothing identifying the business, or the person who asked. */
 const USER_AGENT = 'InfluConConnect/1.0 (+content import)';
-const PAGE_TIMEOUT_MS = 10_000;
+/** Long enough for a slow shared host on a page that size, not longer. */
+const PAGE_TIMEOUT_MS = 20_000;
 
 /** Typed text, which an owner can paste as much of as they like. */
 const MAX_TEXT_CHARS = 200_000;

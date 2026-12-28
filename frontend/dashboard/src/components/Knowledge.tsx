@@ -443,10 +443,14 @@ function Adder({
 /**
  * Give us your address, pick your pages, watch them come in.
  *
- * Everything starts ticked. The owner knows which page is the careers page
- * and we do not, so the fastest honest default is all of them with the list
- * in front of them, not a guess at which ones matter.
+ * A small site starts with everything ticked: the owner knows which page is
+ * the careers page and we do not, so the fastest honest default is all of
+ * them with the list in front of them. Past a dozen it starts with nothing
+ * ticked instead — a page built on a theme links to everything it has, and
+ * a tick already in every box is us deciding to read thirty pages while
+ * looking like the owner decided it.
  */
+const TICK_ALL_UP_TO = 12;
 function SiteReader({
   busy,
   onDiscover,
@@ -481,7 +485,11 @@ function SiteReader({
     void onDiscover(typed)
       .then((discovery) => {
         setFound(discovery);
-        setPicked(new Set(discovery.pages.map((page) => page.url)));
+        setPicked(
+          discovery.pages.length <= TICK_ALL_UP_TO
+            ? new Set(discovery.pages.map((page) => page.url))
+            : new Set(),
+        );
       })
       .catch((error: unknown) => {
         setProblem(
@@ -602,7 +610,9 @@ function SiteReader({
       {found ? (
         <>
           <div className="site__head">
-            <h4 className="site__origin">{found.origin}</h4>
+            <h4 className="site__origin">
+              {plural(found.pages.length, 'page')} on {found.origin}
+            </h4>
             <div className="site__picks">
               <button
                 type="button"
@@ -654,11 +664,12 @@ function SiteReader({
             disabled={busy || picked.size === 0}
             onClick={read}
           >
-            Read {plural(picked.size, 'page')}
+            {picked.size === 0 ? 'Pick the pages to read' : `Read ${plural(picked.size, 'page')}`}
           </button>
           <p className="setting__why">
-            Skip anything that is not about what you sell — careers, the blog, terms. Fewer, better
-            pages make a better assistant than every page you have.
+            {found.pages.length > TICK_ALL_UP_TO
+              ? 'Tick the pages that say what you sell, what it costs and when you are open. Fewer, better pages make a better assistant than every page you have.'
+              : 'Untick anything that is not about what you sell — careers, the blog, terms. The assistant answers better from less.'}
           </p>
         </>
       ) : null}
