@@ -436,6 +436,13 @@ the build log that reads like a missing dependency.
 Leave the output directory alone. The Next preset finds `.next` under the
 root directory; every host so far has punished stating it by hand.
 
+If the build log shows **npm** installing rather than pnpm, Vercel has not
+picked up `packageManager: "pnpm@10.30.1"` from the root `package.json`. The
+symptom is an install that appears to succeed and a build that cannot
+resolve `@influcon/shared/lead`, because npm did not link the workspace.
+Set `ENABLE_EXPERIMENTAL_COREPACK=1` as an environment variable on the
+project and redeploy.
+
 ### Why the build command ends in three dots
 
 `pnpm --filter @influcon/dashboard... build` — the `...` is load-bearing.
