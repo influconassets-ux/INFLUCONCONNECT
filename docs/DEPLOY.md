@@ -7,8 +7,8 @@ Four providers, five pieces:
 | Postgres              | Neon                | Needs `pgvector`, `citext`, `btree_gist`, `pg_trgm`          |
 | Redis                 | Upstash             | BullMQ's job queues                                          |
 | API + workers         | Render, `singapore` | One process — see "Why one service" below            |
-| Dashboard (Next)      | Netlify              | What a salon owner uses                                      |
-| Console (Next)        | Netlify              | What InfluCon's own staff use                                |
+| Dashboard (Next)      | Vercel              | What a salon owner uses                                      |
+| Console (Next)        | Vercel              | What InfluCon's own staff use                                |
 
 Render has no India region, so Singapore is the nearest. Neon is in Mumbai;
 the hop between them is the price of the free tier.
@@ -380,111 +380,61 @@ It refuses to run a second time. Further operators are added from inside the
 console, where who added whom is recorded; a script run from a laptop records
 nothing.
 
-## 5. The two Next apps on Netlify
+## 5. The two Next apps on Vercel
 
-One Netlify site per app, both built by Netlify from this repository.
+One Vercel project per app, both built by Vercel from this repository.
 
-### Do not build these locally on Windows
+### Why not Netlify, when there are two netlify.toml files in the tree
 
-There are `pnpm deploy:dashboard` / `pnpm deploy:console` scripts and they
-work on macOS and Linux. On Windows they do not, and the way they fail is
-worth writing down, because each failure looks like a configuration mistake
-and none of them is.
+Because Netlify stopped accepting deploys. The `netlify.toml` files and the
+Netlify notes further down are kept on purpose: the two sites are still
+live, serving the last build that got through, and everything those notes
+record about pnpm workspaces and the Next adapter was learned the hard way.
 
-`@netlify/plugin-nextjs` is written for Netlify's own Linux builders.
-Running it on Windows, against a pnpm workspace, produced three failures in
-a row:
+What happened is worth reading before picking any free tier. Netlify's free
+plan is no longer metered in build minutes; it is metered in **credits**,
+one pool covering builds, bandwidth and function invocations together. Build
+minutes were barely touched — 18 of 300 — and the pool still emptied, on a
+week of ordinary pushes to a repository with two sites on it. Netlify
+granted one automatic grace top-up, that went too, and then:
 
-1. **`EPERM: operation not permitted, symlink`**, thousands of times. The
-   plugin sets `output: 'standalone'` whatever the app config says, and the
-   standalone step reproduces `node_modules` as symlinks. Windows refuses
-   without Developer Mode or elevation. Fixable — turn on Developer Mode —
-   and the next one appears.
-2. **`Your publish directory was not found at
-   ...\frontend\dashboard\frontend\dashboard\.next`.** A path from the UI
-   concatenated onto a base the CLI had already set to the app folder.
-3. **A deploy that reports `ready` and serves 404 for everything**, including
-   `/_next/static`. `netlify api listSiteDeploys` showed `functions: []` —
-   the adapter ran, emitted no server handler, and did not say so. The build
-   flags showed `packagePath: frontend\dashboard`, with backslashes, in a
-   plugin that joins paths with forward slashes.
+```
+403 "Account credit usage exceeded - new deploys are blocked until credits are added"
+```
 
-The third has no workaround short of building on Linux. Use a Git-connected
-build, which does exactly that.
+Note *deploys*, not *builds*. Building locally and uploading the result does
+not get around it — the upload is refused at the API. The pool resets on the
+monthly usage date, which is a month you may not have.
 
-### The Git contributor block, and what actually clears it
+Two sites on one repository is what made it expensive. A push anywhere in
+the tree rebuilds **both**, whatever changed, and each is a full pnpm
+workspace install plus a Next build.
 
-This is what sent us down the local-build road, and the obvious fix does not
-work. Read the error wording closely:
+### Project settings
 
-> Build blocked: Unrecognized Git contributor. This plan allows only verified
-> account members to push to **private repos**.
+| Setting                      | Dashboard                  | Console                  |
+| ---------------------------- | -------------------------- | ------------------------ |
+| Root Directory               | `frontend/dashboard`       | `frontend/console`       |
+| Framework preset             | Next.js *(detected)*       | Next.js *(detected)*     |
+| Install command              | from `vercel.json`         | from `vercel.json`       |
+| Build command                | from `vercel.json`         | from `vercel.json`       |
+| Output directory             | *(leave to the preset)*    | *(leave to the preset)*  |
+| Include files outside root   | **on**                     | **on**                   |
 
-Netlify's free plan counts identities, not people. This repository had three
-— commits authored on a laptop under a college address, merge commits
-authored by the GitHub account, and a `Co-Authored-By` trailer — so every
-deploy was held.
+Set the Root Directory to the app folder and leave the commands to
+`vercel.json`. Both commands begin `cd ../..` and that is deliberate: this
+is a pnpm workspace, `pnpm-lock.yaml` and `pnpm-workspace.yaml` are at the
+repository root, and each app depends on local packages that resolve only
+from there. Installing inside the app folder finds no lockfile.
 
-Three things were tried. Only the last one worked.
+"Include source files outside of the Root Directory" must stay **on**, for
+the same reason — it is what puts the rest of the workspace in the build
+container. Vercel turns it on by itself when it detects a workspace; check
+it rather than trust it, because the failure is a resolution error deep in
+the build log that reads like a missing dependency.
 
-1. **Connecting the GitHub account** under _Team settings › Members › Git
-   contributors_. Necessary, not sufficient. It tells Netlify who you are; it
-   does not tell it that these commits are yours.
-2. **Re-authoring the commits** to the address on the connected GitHub
-   account, and pushing again. Still blocked. Worth knowing, because the
-   obvious next step — adding the original address to the GitHub account —
-   needs a verification mail, and a college address that has lapsed will never
-   receive it.
-3. **Making the repository public.** The restriction is scoped to private
-   repositories, and the next push built first time.
-
-Before making a repository public, check what is in it. Here: `.env` is
-untracked, the only tracked env file is `.env.example` and it holds
-placeholders, and gitleaks is clean across the whole history. Real secrets
-live in Render, Neon, Upstash and Netlify. If any of that stops being true,
-this stops being a safe answer.
-
-Netlify caches the repository's visibility from when the site was linked.
-After flipping it public, push a commit — the build that follows picks up the
-new visibility.
-
-Staying private means a paid plan, or the per-deploy approval route if your
-plan offers it: the **Deploys** page, **Start approval process**, **Approve
-and match with existing team member**.
-
-### Site settings
-
-| Setting           | Dashboard            | Console            |
-| ----------------- | -------------------- | ------------------ |
-| Base directory    | *(empty)*            | *(empty)*          |
-| Package directory | `frontend/dashboard` | `frontend/console` |
-| Build command     | from `netlify.toml`  | from `netlify.toml`|
-| Publish directory | *(empty — set in `netlify.toml`)* | *(empty — set in `netlify.toml`)* |
-
-Base empty and package set, not the other way round, and the distinction is
-the one thing here worth getting right the first time. Netlify installs
-dependencies from the **base** directory. This is a pnpm workspace, so
-`pnpm-lock.yaml` and `pnpm-workspace.yaml` are at the repository root and
-each app depends on three local packages that resolve only from there. Set
-the base directory to the app folder — which reads as the obvious thing to
-do, and is what an earlier version of this file told you to do — and the
-install has no lockfile to read.
-
-The **package** directory is what names the app to deploy. It can only be
-set in the Netlify UI; there is no `netlify.toml` field for it.
-
-**Leave the publish directory empty**, in the UI and in `netlify.toml`.
-Netlify's Next adapter finds the build output under the package directory by
-itself, and every attempt here to state it by hand has been wrong — a path
-in `netlify.toml` resolves against the base directory, and a path in the UI
-is concatenated onto whatever base the build used. Both produce
-`frontend/dashboard/frontend/dashboard/.next`, and both fail after a clean
-compile, from the adapter rather than the build.
-
-One consequence of two sites on one repository, worth knowing before the
-build minutes go: a push to anything under the repository root triggers a
-build of **both** sites, whatever changed. Netlify's ignore-builds command
-fixes that when it starts to matter.
+Leave the output directory alone. The Next preset finds `.next` under the
+root directory; every host so far has punished stating it by hand.
 
 ### Why the build command ends in three dots
 
@@ -501,9 +451,9 @@ has `dist/` lying around from an earlier build and resolves it happily. To
 see it, delete `packages/*/dist` first. The API image never hit it only
 because its Dockerfile already builds the packages in a separate step.
 
-Environment variables on each site:
+### Environment variables
 
-They are not the same on both sites. Setting one app's list on the other
+They are not the same on both projects. Setting one app's list on the other
 leaves a variable missing, and missing variables here fail quietly — with a
 fallback that looks like a working page.
 
@@ -520,7 +470,7 @@ NEXT_PUBLIC_API_URL=https://influcon-api.onrender.com
 ```
 API_ORIGIN=https://influcon-api.onrender.com
 NEXT_PUBLIC_API_BASE=/api
-NEXT_PUBLIC_DASHBOARD_URL=https://influcon-dashboard.netlify.app
+NEXT_PUBLIC_DASHBOARD_URL=https://influcon-dashboard.vercel.app
 ```
 
 What each is for, since three of them look interchangeable and none are:
@@ -537,28 +487,89 @@ What each is for, since three of them look interchangeable and none are:
 - `NEXT_PUBLIC_DASHBOARD_URL` — console only. Where to send someone who
   reaches the console and is not an InfluCon operator.
 
-### What Netlify does to the event stream
+Set all three for **Production, Preview and Development**, or a preview
+deployment serves a page that cannot reach the API and looks broken for no
+visible reason.
+
+`CORS_ALLOWED_ORIGINS` on the API does **not** need the front ends' origins.
+The browser only ever calls each app's own `/api` route handler, which
+forwards server-side. The one thing in that list that matters is the origin
+of a customer's own website, for the widget.
+
+### Hobby is non-commercial, and this is a commercial product
+
+Vercel's terms limit the Hobby plan to personal, non-commercial use, and the
+fair use guidelines say any commercial activity needs Pro or Enterprise. A
+SaaS product sold to salons is commercial by that definition, whoever is
+currently looking at it. Hobby is the right place to demo it and the wrong
+place to run it for paying customers; Pro is the answer the day there is a
+first one, not before.
+
+### What a serverless host does to the event stream
 
 The browser reaches the API through `src/app/api/[...path]/route.ts`, which
-on Netlify runs as a streaming function — and Netlify caps those at **60
-seconds**. So the inbox's event stream is cut once a minute.
+on either host runs as a streaming function with a duration cap, so the
+inbox's event stream is cut and reconnected on a cycle.
 
-This is survivable and was checked rather than assumed: `EventSource`
-reconnects by itself, the inbox re-reads the queue on every event it then
-receives, and a 30-second fallback poll sits behind all of it. The visible
-cost is a sub-second gap once a minute.
+Vercel's Hobby cap is **300 seconds**, and streaming counts against it. That
+is five times Netlify's 60 and makes the reconnect cycle five times rarer,
+but it does not remove it, so the handling stays as it was — and it was
+checked rather than assumed: `EventSource` reconnects by itself, the inbox
+re-reads the queue on every event it then receives, and a 30-second fallback
+poll sits behind all of it. The visible cost is a sub-second gap every few
+minutes.
 
-What to actually watch is **function invocations**, not the timeout. A
-dashboard left open all day costs roughly:
+What to actually watch is **invocations**, not the timeout. A dashboard left
+open all day costs roughly 12 stream reconnects an hour at the 300-second
+cap, plus 120 polled calls an hour from the fallback — about 95,000 a month
+for one person with a tab open during business hours. Vercel's Hobby
+allowance is around 1,000,000 invocations a month, against Netlify's
+~125,000. One user fitted on Netlify and two did not; here there is room.
+When it does start to bite, the fix is to slow the fallback poll while the
+stream is healthy rather than to pay anybody.
 
-- 60 stream reconnects an hour, and
-- 120 polled calls an hour, from the 30-second fallback.
+### The Netlify road, and what it cost
 
-That is about 90,000 invocations a month for one person with a tab open
-during business hours, against a free-tier allowance of around 125,000. One
-user fits. Two do not. When that starts to bite, the fix is to slow the
-fallback poll while the stream is healthy rather than to pay anybody.
+Kept because every one of these cost half a day and none of them is a
+configuration mistake you would spot by reading a log.
 
+**Do not build these locally on Windows.** There are `pnpm deploy:dashboard`
+/ `pnpm deploy:console` scripts and they work on macOS and Linux. On Windows
+`@netlify/plugin-nextjs`, which is written for Netlify's own Linux builders,
+produced three failures in a row against a pnpm workspace:
+
+1. **`EPERM: operation not permitted, symlink`**, thousands of times. The
+   plugin sets `output: 'standalone'` whatever the app config says, and the
+   standalone step reproduces `node_modules` as symlinks. Windows refuses
+   without Developer Mode or elevation. Fixable — turn on Developer Mode —
+   and the next one appears.
+2. **`Your publish directory was not found at
+   ...\frontend\dashboard\frontend\dashboard\.next`.** A path from the UI
+   concatenated onto a base the CLI had already set to the app folder.
+3. **A deploy that reports `ready` and serves 404 for everything**, including
+   `/_next/static`. `netlify api listSiteDeploys` showed `functions: []` —
+   the adapter ran, emitted no server handler, and did not say so. The build
+   flags showed `packagePath: frontend\dashboard`, with backslashes, in a
+   plugin that joins paths with forward slashes.
+
+The third has no workaround short of building on Linux.
+
+**Base directory empty, package directory set** — not the other way round.
+Netlify installs dependencies from the *base* directory, so pointing it at
+the app folder leaves the install with no lockfile. The *package* directory
+is what names the app, and it can only be set in the UI.
+
+**The Git contributor block.** Netlify refused to build with "Unrecognized
+Git contributor. This plan allows only verified contributors." Connecting
+the GitHub account at team level did not clear it. Re-authoring the commits
+to a verified identity did not clear it. **Making the repository public
+did.** Netlify caches repository visibility from the time the site was
+linked, so a push is needed afterwards before it notices.
+
+**Leave the publish directory empty**, in the UI and in `netlify.toml`.
+Netlify's Next adapter finds the output under the package directory by
+itself, and a path stated by hand is concatenated onto whatever base the
+build used.
 
 ## 6. Point Telegram at the new API
 

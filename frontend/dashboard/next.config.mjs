@@ -60,8 +60,8 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   // Opt-in, because a host that builds the app itself does not want it.
-  // Netlify's Next runtime assembles its own server and a standalone
-  // bundle underneath it is at best wasted work. Set the variable when
+  // Vercel and Netlify both assemble their own server, and a standalone
+  // bundle underneath that is at best wasted work. Set the variable when
   // containerising this app, which is the only case that needs it.
   ...(process.env.NEXT_OUTPUT_STANDALONE === 'true' ? { output: 'standalone' } : {}),
   // Do not advertise the framework version.
