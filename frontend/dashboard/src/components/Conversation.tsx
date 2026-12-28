@@ -61,6 +61,13 @@ export function ConversationPane({
 }: Props) {
   const held = conversation.state === 'staff_handling';
   const closed = conversation.state === 'closed';
+  /**
+   * The assistant stopped on its own: it found no approved content, or it
+   * wrote a figure nobody approved. Nobody is holding the conversation,
+   * so the header showed "Take over" — and taking it over is the opposite
+   * of what the owner wants once they have added the missing page.
+   */
+  const paused = !held && !closed && !conversation.aiEnabled;
   const name = displayName(conversation.contactName, conversation.channelKind);
 
   return (
@@ -77,6 +84,20 @@ export function ConversationPane({
             <button type="button" className="act" onClick={onHandBack} disabled={busy}>
               Hand back to the assistant
             </button>
+          ) : paused ? (
+            <>
+              <button
+                type="button"
+                className="act act--strong"
+                onClick={onHandBack}
+                disabled={busy}
+              >
+                Let the assistant answer again
+              </button>
+              <button type="button" className="act" onClick={onTakeOver} disabled={busy}>
+                Take over
+              </button>
+            </>
           ) : (
             <button type="button" className="act act--strong" onClick={onTakeOver} disabled={busy}>
               Take over
@@ -98,6 +119,8 @@ export function ConversationPane({
           busy={busy}
           onHandBack={onHandBack}
         />
+      ) : paused ? (
+        <PausedBand conversation={conversation} busy={busy} onHandBack={onHandBack} />
       ) : (
         <div style={{ display: 'none' }} />
       )}
@@ -115,6 +138,48 @@ export function ConversationPane({
 }
 
 /* -------------------------------------------------------------------------- */
+
+/**
+ * The assistant stopped by itself, and nobody is holding the conversation.
+ *
+ * Without this the screen said nothing at all: the header offered "Take
+ * over", which is what it offers when the assistant is working normally,
+ * and the owner had no way to tell a quiet assistant from a working one.
+ * The usual reason is that the question had no approved answer, which is
+ * something the owner can fix in a minute — so say what happened, and put
+ * the way back next to it.
+ */
+function PausedBand({
+  conversation,
+  busy,
+  onHandBack,
+}: {
+  conversation: Conversation;
+  busy: boolean;
+  onHandBack: () => void;
+}) {
+  return (
+    <div className="band band--paused" role="status">
+      <p className="band__text">
+        The assistant stopped answering this one
+        {conversation.handoverReason ? ` — ${handoverWords(conversation.handoverReason)}` : ''}. It
+        is waiting for a person.
+      </p>
+
+      <span className="band__countdown">
+        {conversation.handoverReason === 'no_source'
+          ? 'Add the missing answer under Assistant, then let it try again.'
+          : 'Reply yourself, or let the assistant try again.'}
+      </span>
+
+      <span className="band__spacer" />
+
+      <button type="button" className="act act--onband" onClick={onHandBack} disabled={busy}>
+        Let the assistant answer again
+      </button>
+    </div>
+  );
+}
 
 function HoldingBand({
   conversation,

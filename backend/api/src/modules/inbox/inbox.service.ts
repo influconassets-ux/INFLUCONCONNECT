@@ -56,6 +56,24 @@ export interface ConversationSummaryView {
   readonly lastCustomerMessageAt: Date | null;
   readonly awaitingReplySince: Date | null;
   readonly summary: string | null;
+  /**
+   * The last thing said, for the queue line.
+   *
+   * Separate from `summary` because they answer different questions. The
+   * summary is a briefing for somebody about to take a conversation over:
+   * how many messages, how it opened, what was last asked. The queue line
+   * is a glance across twenty rows deciding which one to open, and for
+   * that the only useful thing is the last thing said — which is what
+   * every messaging app a salon owner already uses puts there.
+   *
+   * Showing the summary in both places was worse than showing it in
+   * neither: the list filled with sentences that read alike at a glance
+   * ("3 recent messages, 2 from the customer...") and the panel repeated
+   * what the row above it had just said.
+   */
+  readonly preview: string | null;
+  /** Whether the previewed message came from the customer or from us. */
+  readonly previewFromCustomer: boolean;
   readonly openAlerts: number;
   readonly hasPendingDraft: boolean;
 }
@@ -90,6 +108,34 @@ export interface ListFilters {
 
 const MAX_PAGE = 100;
 const MAX_TRANSCRIPT = 200;
+
+/**
+ * The last message in a conversation, for the queue line.
+ *
+ * Two scalar subqueries rather than one lateral join: it matches the two
+ * already in these selects, and both ride the same
+ * (conversation_id, created_at) index the transcript reads.
+ *
+ * Clipped in SQL rather than in the browser. A queue line shows two lines
+ * of text, so sending two thousand characters to discard all but eighty of
+ * them is waste on every row of every poll, and the list polls.
+ */
+const PREVIEW_BODY = raw<string | null>`(
+  SELECT left(m.body, 160) FROM message m
+   WHERE m.conversation_id = ${schema.conversation.id}
+     AND m.body IS NOT NULL AND m.body <> ''
+   ORDER BY m.created_at DESC
+   LIMIT 1
+)`;
+
+/** Whether that message came from the customer, so the line can say so. */
+const PREVIEW_FROM_CUSTOMER = raw<boolean>`COALESCE((
+  SELECT m.direction = 'inbound' FROM message m
+   WHERE m.conversation_id = ${schema.conversation.id}
+     AND m.body IS NOT NULL AND m.body <> ''
+   ORDER BY m.created_at DESC
+   LIMIT 1
+), false)`;
 
 @Injectable()
 export class InboxService {
@@ -143,6 +189,8 @@ export class InboxService {
           lastCustomerMessageAt: schema.conversation.lastCustomerMessageAt,
           awaitingReplySince: schema.conversation.awaitingReplySince,
           summary: schema.conversation.summary,
+          preview: PREVIEW_BODY,
+          previewFromCustomer: PREVIEW_FROM_CUSTOMER,
           openAlerts: raw<number>`(
             SELECT count(*)::int FROM conversation_alert a
              WHERE a.conversation_id = ${schema.conversation.id} AND a.state = 'open'
@@ -317,21 +365,70 @@ export class InboxService {
     await this.db.tenant(async (tx) => {
       const current = await this.loadVisible(tx, ctx, conversationId);
 
-      if (current.state !== 'staff_handling') {
-        throw conflict('This conversation is not being held by a staff member');
+      /*
+       * Two different things end with the assistant silent, and both have
+       * to be undoable here.
+       *
+       * A staff member took it over: state is 'staff_handling', somebody
+       * holds it, and releasing it is this method's original job.
+       *
+       * Or the assistant paused itself — it found no approved content, or
+       * the reply quoted a figure nobody approved. That sets ai_enabled to
+       * false and raises an alert, and it cannot also set 'staff_handling',
+       * because conversation_takeover_shape refuses that without a real
+       * takeover (see migration 0022).
+       *
+       * Only the first case was handled, so the second had no way back.
+       * The owner would add the missing page, and the assistant would stay
+       * silent in that conversation for ever: handback refused it as "not
+       * held by a staff member", the idle sweep only looks at takeovers,
+       * and the one remaining path to ai_enabled = true was closing the
+       * conversation — throwing away the thread to get the assistant back.
+       *
+       * Nobody would guess that. It presents as the assistant being broken.
+       */
+      const heldByPerson = current.state === 'staff_handling';
+      const pausedItself = !heldByPerson && !current.aiEnabled;
+
+      if (!heldByPerson && !pausedItself) {
+        throw conflict('The assistant is already answering this conversation');
       }
 
       // An owner may release anyone's takeover; a staff member may release
       // only their own. Releasing a colleague's conversation without being
-      // able to see it would be invisible interference.
-      const ownsIt = current.takenOverBy === ctx.userId;
-      if (!ownsIt && ctx.role !== 'owner') {
-        throw forbidden(
-          'Only the staff member holding this conversation, or an owner, can release it',
-        );
+      // able to see it would be invisible interference. A conversation the
+      // assistant paused is held by nobody, so there is nobody to protect.
+      if (heldByPerson) {
+        const ownsIt = current.takenOverBy === ctx.userId;
+        if (!ownsIt && ctx.role !== 'owner') {
+          throw forbidden(
+            'Only the staff member holding this conversation, or an owner, can release it',
+          );
+        }
+        await this.releaseToAi(tx, ctx, conversationId, ownsIt ? reason : 'owner_override');
+      } else {
+        await this.releaseToAi(tx, ctx, conversationId, reason, {
+          state: current.state,
+          aiEnabled: current.aiEnabled,
+        });
       }
 
-      await this.releaseToAi(tx, ctx, conversationId, ownsIt ? reason : 'owner_override');
+      /*
+       * The alert that asked for a person is answered by this. Leaving it
+       * open would keep a red mark on a conversation nobody needs to look
+       * at, and the next real handover would find an alert already open
+       * and be swallowed by the one-per-kind conflict rule.
+       */
+      await tx
+        .update(schema.conversationAlert)
+        .set({ state: 'resolved', resolvedAt: sql`now()` })
+        .where(
+          and(
+            eq(schema.conversationAlert.conversationId, conversationId),
+            eq(schema.conversationAlert.kind, 'handover_requested'),
+            eq(schema.conversationAlert.state, 'open'),
+          ),
+        );
     }, ctx);
 
     this.events.publish(ctx.workspaceId, { type: 'handback', conversationId });
@@ -349,6 +446,16 @@ export class InboxService {
     ctx: TenantContext,
     conversationId: string,
     reason: 'staff_handback' | 'staff_idle' | 'staff_unavailable' | 'owner_override',
+    /**
+     * Where it is coming from, for the audit line.
+     *
+     * A release used to only ever follow a takeover, so the old value
+     * could be written as a constant. It can now also follow the
+     * assistant pausing itself, which is a different state, and an audit
+     * log that records a state the row was never in is worse than one
+     * that records nothing.
+     */
+    previous: { state: string; aiEnabled: boolean } = { state: 'staff_handling', aiEnabled: false },
   ): Promise<void> {
     await tx
       .update(schema.conversation)
@@ -367,7 +474,7 @@ export class InboxService {
       action: reason === 'staff_handback' ? 'conversation.handback' : 'conversation.auto_return',
       targetType: 'conversation',
       targetId: conversationId,
-      oldValue: { state: 'staff_handling', aiEnabled: false },
+      oldValue: previous,
       newValue: { state: 'ai_active', aiEnabled: true, reason },
     });
   }
@@ -532,7 +639,7 @@ export class InboxService {
       const last = inbound[0]?.body?.trim();
 
       const parts = [
-        `${String(recent.length)} recent message(s), ${String(inbound.length)} from the customer.`,
+        `${plural(recent.length, 'message')}, ${String(inbound.length)} from the customer.`,
         first ? `Opened with: "${clip(first, 160)}"` : null,
         last && last !== first ? `Last asked: "${clip(last, 160)}"` : null,
       ].filter((part): part is string => part !== null);
@@ -664,6 +771,8 @@ export class InboxService {
           lastCustomerMessageAt: schema.conversation.lastCustomerMessageAt,
           awaitingReplySince: schema.conversation.awaitingReplySince,
           summary: schema.conversation.summary,
+          preview: PREVIEW_BODY,
+          previewFromCustomer: PREVIEW_FROM_CUSTOMER,
           openAlerts: raw<number>`(
             SELECT count(*)::int FROM conversation_alert a
              WHERE a.conversation_id = ${schema.conversation.id} AND a.state = 'open'
@@ -692,4 +801,16 @@ export class InboxService {
 function clip(value: string, max: number): string {
   const collapsed = value.replace(/\s+/g, ' ').trim();
   return collapsed.length <= max ? collapsed : `${collapsed.slice(0, max - 1)}…`;
+}
+
+/**
+ * "1 message", "3 messages" — never "1 message(s)".
+ *
+ * This text is read by a salon owner, not by a developer, and "(s)" is
+ * the sound a program makes when nobody decided. It is one line to do
+ * properly and it appears at the top of a panel somebody reads before
+ * taking over a conversation with a waiting customer.
+ */
+function plural(count: number, noun: string): string {
+  return `${String(count)} ${noun}${count === 1 ? '' : 's'}`;
 }

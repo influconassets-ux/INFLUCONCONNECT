@@ -118,6 +118,9 @@ export interface Conversation {
   lastCustomerMessageAt: string | null;
   awaitingReplySince: string | null;
   summary: string | null;
+  /** The last thing said, for the queue line. Not the summary. */
+  preview: string | null;
+  previewFromCustomer: boolean;
   openAlerts: number;
   hasPendingDraft: boolean;
 }

@@ -178,15 +178,36 @@
   white-space: nowrap;
 }
 
+/*
+ * The second column of the entry grid.
+ *
+ * A grid item's min-width is auto, which means it will not shrink below
+ * the widest unbreakable thing inside it. A customer who pastes a long
+ * URL therefore widened this column until the queue grew a horizontal
+ * scrollbar — the whole list shifted sideways, in a pane that is supposed
+ * to be glanced at. min-width: 0 is what lets the clamp below do its job.
+ */
+.entry__body {
+  min-width: 0;
+}
+
 .entry__line {
   display: -webkit-box;
   margin-top: 0.15rem;
   overflow: hidden;
   color: var(--ink-2);
   font-size: var(--step--1);
+  /* Customers send URLs and order numbers. Neither has a space in it. */
+  overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+
+/* Whose message this is, so "You:" reads as a label and not as the text. */
+.entry__from {
+  color: var(--ink-3);
+  font-weight: 600;
 }
 
 .entry__marks {
@@ -304,6 +325,28 @@
 
 .band--sensitive {
   background: linear-gradient(180deg, var(--signal-bright) 0%, var(--signal) 100%);
+}
+
+/*
+ * The assistant stopped by itself.
+ *
+ * Brass rather than lacquer or signal red. It is not an emergency — the
+ * customer has not been ignored, the assistant simply had nothing
+ * approved to say — but it is the only state where the thing the owner
+ * bought has stopped working, so it should not be quiet either.
+ */
+.band--paused {
+  background: linear-gradient(180deg, var(--brass) 0%, var(--brass-deep) 100%);
+  color: #1b1408;
+}
+
+.band--paused .band__countdown {
+  color: rgb(27 20 8 / 72%);
+}
+
+.band--paused .act--onband {
+  border-color: rgb(27 20 8 / 35%);
+  color: #1b1408;
 }
 
 .band__text {

@@ -112,13 +112,31 @@ function Entry({
         {conversation.awaitingReplySince ? waited : shortSince(conversation.lastMessageAt) || '—'}
       </span>
 
-      <span>
+      {/*
+        min-width: 0 is load-bearing, not tidying. A grid item defaults to
+        min-width: auto, which refuses to shrink below its content, so one
+        long word in a preview widened this column until the queue grew a
+        horizontal scrollbar of its own.
+      */}
+      <span className="entry__body">
         <span className="entry__who">
           <span className="entry__name">{name}</span>
           <span className="entry__channel">{channelName(conversation.channelKind)}</span>
         </span>
 
-        {conversation.summary ? <span className="entry__line">{conversation.summary}</span> : null}
+        {/*
+          The last thing said, not the summary. Somebody scanning twenty
+          rows is deciding which to open, and for that the only useful
+          line is what was actually said last. The summary belongs in the
+          panel, where somebody about to take the conversation over reads
+          it once.
+        */}
+        {conversation.preview ? (
+          <span className="entry__line">
+            {conversation.previewFromCustomer ? null : <span className="entry__from">You: </span>}
+            {conversation.preview}
+          </span>
+        ) : null}
 
         <span className="entry__marks">
           {conversation.state === 'staff_handling' ? (
