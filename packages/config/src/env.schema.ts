@@ -232,6 +232,22 @@ export const envSchema = z
     ANTHROPIC_API_KEY: optional(z.string()),
     SARVAM_API_KEY: optional(z.string()),
     AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(15_000),
+    /**
+     * How many model requests a minute each AI queue may make.
+     *
+     * The provider's limit, not ours, which is why it is configuration
+     * rather than a constant. Gemini's free tier counts per minute and
+     * refuses the rest with 429. The worker then fails over to the backup
+     * model — same provider, same quota — and finally to answering from
+     * source text, or to nothing at all when retrieval scored too low to
+     * quote. So the symptom is empty and quoted replies, not an error
+     * anybody sees, and it looks exactly like a retrieval problem.
+     *
+     * Both AI-calling queues take this value and share one provider key,
+     * so the real ceiling with a test running during live traffic is
+     * twice this. Halve it if both can happen at once.
+     */
+    AI_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(10),
 
     // --- Object storage -----------------------------------------------------
     S3_ENDPOINT: optional(z.string().url()),

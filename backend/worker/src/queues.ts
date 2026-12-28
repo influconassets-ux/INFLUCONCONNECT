@@ -150,6 +150,40 @@ export const AI_WORKER_OPTIONS = {
 } as const;
 
 /**
+ * The same, with the provider's own rate limit respected.
+ *
+ * Ten a second was never about the provider. It is a ceiling on how many
+ * connections we hold open, and against a model API billed per token it
+ * is the right kind of limit. Against a free tier it is the wrong unit
+ * entirely: Gemini's free allowance is counted per minute, and a burst
+ * well inside ten a second exhausts it in a few seconds.
+ *
+ * Measured, on the 50-question test with a fresh free key: the run fires
+ * all fifty within about twenty seconds, the first twenty-four come back
+ * answered, and the rest arrive as 429. The pool then does what it should
+ * — fails over to the backup model, which is the same provider and the
+ * same quota, and then to the extractive provider, which quotes source
+ * text or, below its 0.25 floor, says nothing at all.
+ *
+ * So the run produced fifteen empty answers and eleven quotations, and
+ * every one of them looked like a retrieval or a model problem. None of
+ * them were. A seventy-second pause and the same questions answered
+ * perfectly.
+ *
+ * The limit belongs in configuration because it belongs to the account,
+ * not the code. Note that both AI-calling queues take this value and
+ * share one provider key, so the real ceiling when a test runs during
+ * live traffic is twice this number: set it to about half of what the
+ * provider allows if both can happen at once.
+ */
+export function aiWorkerOptions(requestsPerMinute: number) {
+  return {
+    concurrency: 3,
+    limiter: { max: Math.max(1, requestsPerMinute), duration: 60_000 },
+  } as const;
+}
+
+/**
  * The inbox sweep: one pass a minute.
  *
  * A minute is the resolution of every window it enforces — the shortest

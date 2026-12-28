@@ -7,7 +7,7 @@ import { configureTypeParsers, createPool } from '@influcon/db';
 import { reportError } from '@influcon/shared';
 
 import {
-  AI_WORKER_OPTIONS,
+  aiWorkerOptions,
   backoffForAttempt,
   INBOX_SWEEP_INTERVAL_MS,
   INBOX_SWEEP_JOB,
@@ -104,6 +104,7 @@ async function bootstrap(installSignalHandlers = true): Promise<RunningWorkers> 
   };
 
   // The queues this process writes to, as opposed to the ones it reads.
+  const aiLimits = aiWorkerOptions(env.AI_REQUESTS_PER_MINUTE);
   const aiQueue = new Queue(QUEUE.AI, { ...QUEUE_OPTIONS, connection });
   const outboundQueue = new Queue(QUEUE.OUTBOUND, { ...QUEUE_OPTIONS, connection });
   const leadQueue = new Queue(QUEUE.LEAD, { ...QUEUE_OPTIONS, connection });
@@ -172,7 +173,7 @@ async function bootstrap(installSignalHandlers = true): Promise<RunningWorkers> 
         },
         notifyInbox,
       }),
-      { ...WORKER_OPTIONS, ...AI_WORKER_OPTIONS, connection, settings },
+      { ...WORKER_OPTIONS, ...aiLimits, connection, settings },
     ),
     // The 50-question test, on its own queue so a run of fifty does not sit
     // in front of a customer waiting for a reply.
@@ -185,7 +186,7 @@ async function bootstrap(installSignalHandlers = true): Promise<RunningWorkers> 
         googleAiApiKey: env.GOOGLE_AI_API_KEY,
         timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
       }),
-      { ...WORKER_OPTIONS, ...AI_WORKER_OPTIONS, connection, settings },
+      { ...WORKER_OPTIONS, ...aiLimits, connection, settings },
     ),
     // The inbox sweep: releases an idle takeover back to the AI and raises
     // waiting alerts. Concurrency 1 — two passes at once would do the same

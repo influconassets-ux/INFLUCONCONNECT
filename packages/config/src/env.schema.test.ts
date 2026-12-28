@@ -252,3 +252,18 @@ describe('TELEGRAM_WEBHOOK_SECRET uses Telegram alphabet', () => {
     assert.deepEqual([...failures({ TELEGRAM_WEBHOOK_SECRET: `  ${ok}\n` })], []);
   });
 });
+
+describe('AI_REQUESTS_PER_MINUTE', () => {
+  it('defaults low enough for a free provider key', () => {
+    assert.equal(envSchema.parse(PRODUCTION).AI_REQUESTS_PER_MINUTE, 10);
+  });
+
+  it('accepts a raised limit for a paid key', () => {
+    const env = envSchema.parse({ ...PRODUCTION, AI_REQUESTS_PER_MINUTE: '600' });
+    assert.equal(env.AI_REQUESTS_PER_MINUTE, 600);
+  });
+
+  it('refuses zero, which would stop the queue entirely', () => {
+    assert.deepEqual([...failures({ AI_REQUESTS_PER_MINUTE: '0' })], ['AI_REQUESTS_PER_MINUTE']);
+  });
+});
