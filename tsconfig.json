@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+
+  // A home for the files that belong to no package.
+  //
+  // Without this there is no tsconfig at the repository root, so
+  // eslint.config.mjs belongs to no TypeScript project. The editor puts an
+  // orphan like that into an *inferred* project, and an inferred project is
+  // the one thing that runs automatic type acquisition: the editor
+  // downloads its own @types into a global cache outside this repository,
+  // that cache contains @types/node, and this repository already depends on
+  // @types/node. Two copies in one program is a "Duplicate identifier
+  // 'strict'" reported inside node_modules — an error in a file nobody
+  // wrote, which no build reproduces and which nothing in the repository
+  // can be changed to fix.
+  //
+  // Giving the orphans a configured project removes the cause rather than
+  // the symptom, and it works for anyone who clones this, whatever their
+  // editor settings say. The apps do the same thing for their own
+  // next.config.mjs, by naming it in their include.
+  //
+  // No script runs this. `pnpm typecheck` is `pnpm -r typecheck`, which
+  // runs each package's own. This exists for the editor.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": false,
+    "incremental": false
+  },
+  "files": ["eslint.config.mjs"]
+}
