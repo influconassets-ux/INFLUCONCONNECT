@@ -1,0 +1,44 @@
+// Shared editor settings. Copy this to .vscode/settings.json, which is
+// gitignored, so your own preferences stay yours.
+//
+// Everything here exists to stop the editor disagreeing with the build.
+// `pnpm -r typecheck` is the authority; if the Problems panel says
+// something the build does not, one of these is why.
+{
+  // Use the TypeScript in node_modules, not the one bundled with VS Code.
+  // They drift, and the bundled one is what reports errors no build has.
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+
+  // Automatic type acquisition downloads its own @types into a global cache
+  // outside this repository. With @types/node already a dependency here,
+  // the editor ends up with two copies in one program and reports
+  // "Duplicate identifier 'strict'" inside node_modules/@types/node — an
+  // error in a file nobody wrote, which no build reproduces. This workspace
+  // declares every type it needs, so the acquisition has nothing to add.
+  "typescript.disableAutomaticTypeAcquisition": true,
+
+  // Formatting is Prettier's job, and the repository has one configuration
+  // for it. Letting the editor format with anything else produces diffs
+  // that are nothing but whitespace.
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+
+  // Build output and dependencies: not worth searching, and searching them
+  // is most of why search feels slow in a pnpm workspace.
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/.next": true,
+    "**/.netlify": true,
+    "**/coverage": true
+  },
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/dist/**": true,
+    "**/.next/**": true
+  }
+}

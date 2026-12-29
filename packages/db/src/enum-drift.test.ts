@@ -1,5 +1,7 @@
 import { strict as assert } from 'node:assert';
-import { after, before, describe, it } from 'node:test';
+import { after, before, it } from 'node:test';
+
+import { databaseSuite } from './testing.ts';
 
 import pg from 'pg';
 
@@ -29,7 +31,7 @@ import { HANDOVER_REASONS, LANGUAGES, LEAD_SCORES, LEAD_STAGES } from '@influcon
  */
 
 const connectionString = process.env['DATABASE_URL'];
-const describeIfDb = connectionString ? describe : describe.skip;
+const describeIfDb = await databaseSuite();
 
 /** Every mirror in @influcon/shared, against the enum it claims to mirror. */
 const MIRRORS: readonly { readonly enumName: string; readonly mirror: readonly string[] }[] = [

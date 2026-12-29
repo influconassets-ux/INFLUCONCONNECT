@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert';
-import { after, before, describe, it } from 'node:test';
+import { after, before, it } from 'node:test';
 
 import { dbError } from './db-error.ts';
+import { databaseSuite } from './testing.ts';
 
 import pg from 'pg';
 
@@ -28,7 +29,7 @@ import { createPool } from '../dist/client.js';
  */
 
 const connectionString = process.env['DATABASE_URL'];
-const describeIfDb = connectionString ? describe : describe.skip;
+const describeIfDb = await databaseSuite();
 
 describeIfDb('lead rules (work package 1.5)', () => {
   let pool: pg.Pool;

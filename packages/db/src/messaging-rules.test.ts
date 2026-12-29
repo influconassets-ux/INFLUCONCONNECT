@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert';
-import { after, before, describe, it } from 'node:test';
+import { after, before, it } from 'node:test';
 
 import { dbError } from './db-error.ts';
+import { databaseSuite } from './testing.ts';
 
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
@@ -33,7 +34,7 @@ import {
  */
 
 const connectionString = process.env['DATABASE_URL'];
-const describeIfDb = connectionString ? describe : describe.skip;
+const describeIfDb = await databaseSuite();
 
 describeIfDb('messaging rules (work package 1.2)', () => {
   let pool: pg.Pool;
